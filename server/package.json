@@ -1,0 +1,17 @@
+{
+  "name": "ai-office",
+  "version": "1.0.0",
+  "description": "Компания ИИ-агентов: директор, аналитик, инженер, дизайнер и критик вместе решают вашу задачу",
+  "main": "server.js",
+  "scripts": {
+    "start": "npm run portal && node server.js",
+    "portal": "npm --prefix ../english-portal run build",
+    "dev": "node --watch server.js",
+    "test": "node --test test/ask.test.js test/office.test.js test/server.test.js"
+  },
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  }
+}
