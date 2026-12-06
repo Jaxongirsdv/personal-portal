@@ -11,6 +11,15 @@ import { listFiles } from './files.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3300;
+
+// Сервер запускает агентов от вашей подписки и может выполнять Python, поэтому он доступен только
+// с этого компьютера. Он слушает 127.0.0.1, а не все сетевые адреса — из локальной сети к нему не подключиться.
+// Проверка Host и Origin не даёт сайтам, открытым в браузере, обращаться к серверу:
+// ни подделанным запросом с чужой страницы, ни через подмену адреса (DNS rebinding).
+const HOST = '127.0.0.1';
+const LOCAL = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`, `[::1]:${PORT}`]);
+const isLocalRequest = ({ headers: { host, origin } }) =>
+  LOCAL.has(host) && (origin === undefined || (origin.startsWith('http://') && LOCAL.has(origin.slice(7))));
 // <id>.json — проект, <id>/ — его файлы. AI_OFFICE_PROJECTS — другая папка (например, для тестового режима)
 const PROJECTS = process.env.AI_OFFICE_PROJECTS ? resolve(process.env.AI_OFFICE_PROJECTS) : join(ROOT, 'projects');
 const ENV_FILE = join(ROOT, '.env');
@@ -95,6 +104,7 @@ const TYPES = {
 const typeOf = (f) => (TYPES[extname(f).toLowerCase()] || 'application/octet-stream') + '; charset=utf-8';
 
 http.createServer(async (req, res) => {
+  if (!isLocalRequest(req)) return json(res, 403, { error: 'AI Office доступен только с этого компьютера' });
   const url = new URL(req.url, 'http://x');
   const p = url.pathname;
   try {
@@ -179,4 +189,4 @@ http.createServer(async (req, res) => {
     console.error(e);
     json(res, 500, { error: e.message });
   }
-}).listen(PORT, () => console.log(`AI Office: http://localhost:${PORT}`));
+}).listen(PORT, HOST, () => console.log(`AI Office: http://localhost:${PORT}`));
