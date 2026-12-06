@@ -5,9 +5,11 @@ import {
   saveKey,
   forgetKey,
   maskedKey,
-  PROVIDERS,
   currentProvider,
   setProvider,
+  providerInfo,
+  providerList,
+  activeProvider,
 } from '../core/ai.js';
 import {
   isConfigured as syncConfigured,
@@ -95,40 +97,50 @@ export function renderSettings() {
 
     ${(() => {
       const provider = currentProvider();
-      const info = PROVIDERS[provider];
+      const info = providerInfo(provider);
+      const active = activeProvider();
       return `
     <div class="card mb-4">
-      <h3 style="margin-top:0">Проверка письма</h3>
+      <h3 style="margin-top:0">Проверка письма и разговор</h3>
       <p class="faint">
-        Необязательный раздел. Без ключа портал работает полностью —
-        не работает только проверка письменных работ.
+        Необязательный раздел. Без модели портал работает полностью — не
+        работают только разбор письменных работ и свободный разговор.
       </p>
 
-      <div class="row mt-4" style="gap:6px">
-        ${Object.entries(PROVIDERS)
+      <div class="row mt-4" style="gap:6px;flex-wrap:wrap">
+        ${providerList()
           .map(
             ([name, p]) => `<button class="chip"
               style="${provider === name ? 'border-color:var(--accent);color:var(--accent)' : ''}"
-              data-ai-provider="${name}">${esc(p.label)}${p.free ? ' · бесплатно' : ''}</button>`,
+              data-ai-provider="${esc(name)}">${esc(p.label)}${p.free ? ' · бесплатно' : ''}${p.local ? ' · без ключа' : ''}</button>`,
           )
           .join('')}
       </div>
       <div class="faint mt-2">${esc(info.note)}</div>
 
       ${
-        hasKey(provider)
-          ? `<div class="row-between mt-4">
-              <div>
-                <div>Ключ ${esc(info.label)} подключён</div>
-                <div class="word-ipa">${esc(maskedKey(provider))}</div>
-              </div>
-              <button class="btn" data-action="forget-key" style="color:var(--red);border-color:var(--red)">Удалить</button>
+        info.local
+          ? `<div class="callout tip mt-4">
+              <span class="callout-label">Ключ не нужен</span>
+              Запросы уходят на сервер этого компьютера. На телефоне и на
+              GitHub Pages этого варианта нет: там отвечает Gemini или Claude
+              по своему ключу.
             </div>`
-          : `<input class="text-input mt-4" data-api-key type="password"
-                 placeholder="${esc(info.keyHint)}" autocomplete="off" spellcheck="false" />
-             <div class="faint mt-2">Ключ заводится на ${esc(info.console)}</div>
-             <button class="btn btn-primary mt-4" data-action="save-key">Сохранить ключ</button>`
-      }
+          : `${
+              hasKey(provider)
+                ? `<div class="row-between mt-4">
+                    <div>
+                      <div>Ключ ${esc(info.label)} подключён</div>
+                      <div class="word-ipa">${esc(maskedKey(provider))}</div>
+                    </div>
+                    <button class="btn" data-action="forget-key" style="color:var(--red);border-color:var(--red)">Удалить</button>
+                  </div>`
+                : `${active !== provider ? `<div class="callout tip mt-4"><span class="callout-label">Пока ключа нет</span>Отвечает ${esc(providerInfo(active).label)}: ключ ему не нужен.</div>` : ''}
+                   <input class="text-input mt-4" data-api-key type="password"
+                       placeholder="${esc(info.keyHint)}" autocomplete="off" spellcheck="false" />
+                   <div class="faint mt-2">Ключ заводится на ${esc(info.console)}</div>
+                   <button class="btn btn-primary mt-4" data-action="save-key">Сохранить ключ</button>`
+            }
 
       <div class="callout warn mt-4">
         <span class="callout-label">Где лежит ключ</span>
@@ -136,7 +148,8 @@ export function renderSettings() {
         консоль разработчика на этой машине. Поэтому на публичном сайте
         безопаснее бесплатный провайдер: утечка такого ключа не стоит
         денег. В бэкап прогресса ключи не попадают.
-      </div>
+      </div>`
+      }
     </div>`;
     })()}
 

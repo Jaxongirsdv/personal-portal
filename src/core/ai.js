@@ -1,10 +1,12 @@
 /**
  * Проверка письменных работ. Провайдер выбирается в настройках.
  *
- * Поддерживаются два:
+ * Встроенных два:
  *   claude — разбор заметно тоньше, но платный;
  *   gemini — бесплатный уровень без карты, качества хватает для разбора
  *            школьных ошибок.
+ * На этом компьютере расширение может добавить третий — ИИ-офис: он
+ * отвечает через свой сервер, и ключ в браузере ему не нужен.
  *
  * У бесплатного варианта есть неочевидное преимущество именно здесь:
  * ключ живёт в браузере, и утечка бесплатного ключа не стоит денег.
@@ -102,25 +104,84 @@ export const PROVIDERS = {
   },
 };
 
+const isBuiltIn = (name) => Object.hasOwn(PROVIDERS, name);
+
+/* ---------- Провайдеры с этого компьютера ---------- */
+
+/**
+ * Провайдеры без ключа, которые подключает расширение — например, ИИ-офис.
+ * Запрос уходит на сервер этого компьютера, а он сам знает, как достучаться
+ * до модели. На телефоне и на GitHub Pages расширений нет, и выбор такого
+ * провайдера, пришедший с синхронизацией, там просто не действует.
+ */
+const localProviders = new Map();
+const PROVIDER_ID = /^[a-z][a-z0-9-]{1,23}$/;
+
+export function registerAiProvider(def) {
+  const id = String(def?.id ?? '');
+  if (!PROVIDER_ID.test(id) || isBuiltIn(id)) throw new Error(`Недопустимый id провайдера: ${id}`);
+  if (typeof def.ask !== 'function') throw new Error(`У провайдера ${id} нет функции ask`);
+  localProviders.set(
+    id,
+    Object.freeze({ label: String(def.label || id), note: String(def.note || ''), local: true, ask: def.ask }),
+  );
+}
+
+/** Для тестов: забыть провайдеров расширений. */
+export function resetAiProviders() {
+  localProviders.clear();
+}
+
+/** Описание провайдера: встроенного или с этого компьютера. */
+export function providerInfo(name) {
+  return isBuiltIn(name) ? PROVIDERS[name] : localProviders.get(name);
+}
+
+/** Все провайдеры для выбора в настройках: сначала встроенные. */
+export function providerList() {
+  return [...Object.entries(PROVIDERS), ...localProviders.entries()];
+}
+
+/** Провайдер, выбранный в настройках. */
 export function currentProvider() {
   const p = loadState().settings.aiProvider;
-  return PROVIDERS[p] ? p : 'gemini';
+  return isBuiltIn(p) || localProviders.has(p) ? p : 'gemini';
 }
 
 export function setProvider(name) {
-  if (!PROVIDERS[name]) return;
+  if (!isBuiltIn(name) && !localProviders.has(name)) return;
   update((s) => {
     s.settings.aiProvider = name;
   });
 }
 
+/**
+ * Кто ответит на самом деле. Выбор в настройках главный, но если у выбранной
+ * модели нет ключа, а на этом компьютере есть провайдер без ключа, отвечает
+ * он: так разбор письма и разговор работают сразу, без настройки.
+ */
+export function activeProvider() {
+  const chosen = currentProvider();
+  if (localProviders.has(chosen) || hasKey(chosen)) return chosen;
+  return localProviders.keys().next().value ?? chosen;
+}
+
+/** Можно ли сейчас спросить модель: есть ключ или провайдер с этого компьютера. */
+export function canAsk() {
+  const p = activeProvider();
+  return localProviders.has(p) || hasKey(p);
+}
+
+/** Ключ есть только у встроенных провайдеров. */
 export function hasKey(provider = currentProvider()) {
+  if (!isBuiltIn(provider)) return false;
   const field = PROVIDERS[provider].keyField;
   const key = loadState().settings[field];
   return typeof key === 'string' && key.trim().length > 0;
 }
 
 export function saveKey(key, provider = currentProvider()) {
+  if (!isBuiltIn(provider)) return;
   const field = PROVIDERS[provider].keyField;
   update((s) => {
     s.settings[field] = (key || '').trim();
@@ -128,6 +189,7 @@ export function saveKey(key, provider = currentProvider()) {
 }
 
 export function forgetKey(provider = currentProvider()) {
+  if (!isBuiltIn(provider)) return;
   const field = PROVIDERS[provider].keyField;
   update((s) => {
     s.settings[field] = '';
@@ -136,6 +198,7 @@ export function forgetKey(provider = currentProvider()) {
 
 /** Маска для показа в настройках — полный ключ на экран не выводим. */
 export function maskedKey(provider = currentProvider()) {
+  if (!isBuiltIn(provider)) return '';
   const key = loadState().settings[PROVIDERS[provider].keyField] || '';
   if (key.length < 12) return key ? '••••' : '';
   return `${key.slice(0, 6)}…${key.slice(-4)}`;
@@ -240,6 +303,8 @@ async function askGemini({ system, prompt, schema, required }) {
 /* ---------- Общая точка входа ---------- */
 
 export function describeError(err) {
+  // Провайдер с этого компьютера сам знает, что посоветовать: например, запустить сервер
+  if (typeof err?.userMessage === 'string' && err.userMessage) return err.userMessage;
   if (err?.message === 'no-key') return 'Не задан ключ. Добавь его в «Настройках».';
 
   const status = err?.status;
@@ -259,7 +324,6 @@ export function describeError(err) {
   return `Сервис ответил ошибкой: ${err?.detail || err?.message || 'неизвестная ошибка'}`;
 }
 
-/** Отправляет работу на проверку выбранным провайдером. */
 /**
  * Единственный способ обратиться к модели.
  *
@@ -268,7 +332,14 @@ export function describeError(err) {
  * этих реализаций значило бы чинить любую ошибку сети дважды.
  */
 export async function askModel({ system, prompt, schema, required }) {
-  const ask = currentProvider() === 'claude' ? askClaude : askGemini;
+  const provider = activeProvider();
+  const local = localProviders.get(provider);
+  if (local) {
+    const answer = await local.ask({ system, prompt, schema, required });
+    if (answer === null || typeof answer !== 'object' || Array.isArray(answer)) throw new Error('Пустой ответ от модели.');
+    return answer;
+  }
+  const ask = provider === 'claude' ? askClaude : askGemini;
   return ask({ system, prompt, schema, required });
 }
 

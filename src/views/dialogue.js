@@ -1,6 +1,6 @@
 import { loadState, addXp, touchStudyDay, update } from '../core/storage.js';
 import { unlockedVocabIds } from '../data/curriculum.js';
-import { hasKey, describeError, currentProvider, PROVIDERS } from '../core/ai.js';
+import { canAsk, describeError, activeProvider, providerInfo } from '../core/ai.js';
 import { scenariosFor, getScenario, sendTurn } from '../core/dialogue.js';
 import { speak } from '../core/speech.js';
 import { esc } from '../core/ui.js';
@@ -75,7 +75,7 @@ export function chooseScenario(id) {
     typed: '',
     hint: false,
     suggestion: '',
-    mode: hasKey() ? 'ai' : 'offline',
+    mode: canAsk() ? 'ai' : 'offline',
     offlineStep: 0,
     completed: false,
   };
@@ -187,7 +187,7 @@ export async function handleSend(rerender) {
 
 function renderPicker() {
   const list = scenariosFor(level());
-  const aiReady = hasKey();
+  const aiReady = canAsk();
   const completed = new Set(loadState().dialogue?.completedScenarios || []);
   const completedCount = list.filter((scenario) => completed.has(scenario.id)).length;
   const progress = list.length ? Math.round((completedCount / list.length) * 100) : 0;
@@ -196,7 +196,7 @@ function renderPicker() {
     <p class="subtitle">
       ${aiReady ? 'Свободный AI-разговор с разбором ошибок.' : 'Бесплатные офлайн-диалоги работают без ключа и интернета.'}
     </p>
-    <div class="dialogue-mode"><span class="dialogue-mode__dot"></span><div><strong>${aiReady ? `AI · ${esc(PROVIDERS[currentProvider()].label)}` : 'Офлайн-режим'}</strong><small>${aiReady ? 'Можно отвечать своими словами' : 'Выбирай подходящую английскую реплику'}</small></div>${!aiReady ? '<button class="btn btn-ghost" data-nav="settings">Подключить AI</button>' : ''}</div>
+    <div class="dialogue-mode"><span class="dialogue-mode__dot"></span><div><strong>${aiReady ? `AI · ${esc(providerInfo(activeProvider()).label)}` : 'Офлайн-режим'}</strong><small>${aiReady ? 'Можно отвечать своими словами' : 'Выбирай подходящую английскую реплику'}</small></div>${!aiReady ? '<button class="btn btn-ghost" data-nav="settings">Подключить AI</button>' : ''}</div>
     ${!aiReady ? `<div class="dialogue-progress"><div class="row-between"><strong>Разговорный маршрут</strong><span>${completedCount} из ${list.length}</span></div><div class="progress-track"><span style="width:${progress}%"></span></div><small>${completedCount === list.length ? 'Все доступные темы пройдены. Повтори любую, чтобы закрепить фразы.' : 'Завершай темы по одной: результат сохранится в прогрессе.'}</small></div>` : ''}
     <div class="grid grid-2 mt-6">
       ${list

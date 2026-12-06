@@ -1,14 +1,14 @@
 import { tasksForLevel, LEVELS } from '../data/writing-tasks.js';
 import { loadState, update, addXp, touchStudyDay } from '../core/storage.js';
-import { hasKey, reviewWriting, describeError, PROVIDERS, currentProvider } from '../core/ai.js';
+import { canAsk, reviewWriting, describeError, providerInfo, activeProvider } from '../core/ai.js';
 import { esc, shuffle, plural, speakBtn } from '../core/ui.js';
 
 /**
  * Письменная практика с разбором.
  *
- * Единственный раздел портала, которому нужен интернет и ключ API,
- * поэтому он полностью необязателен: без ключа экран объясняет, что
- * происходит, и не мешает остальному.
+ * Разбору нужна модель: ключ API в настройках или, на этом компьютере,
+ * ИИ-офис. Поэтому раздел необязателен: без модели остаётся тренировка
+ * по чек-листу, и остальному порталу это не мешает.
  */
 let s = null;
 
@@ -96,37 +96,6 @@ export function refreshCounter() {
   }
 }
 
-function renderNoKey() {
-  const info = PROVIDERS[currentProvider()];
-  return `
-    <h1>Письмо</h1>
-    <p class="subtitle">Единственный раздел, которому нужен интернет и ключ.</p>
-
-    <div class="callout warn">
-      <span class="callout-label">Не подключено</span>
-      Проверка письменных работ требует твоего собственного ключа.
-      Без него раздел не работает — остальной портал от этого не страдает.
-    </div>
-
-    <div class="card mt-4">
-      <h3 style="margin-top:0">Как подключить</h3>
-      <ol class="dim" style="padding-left:20px;line-height:1.9">
-        <li>Выбран провайдер <strong>${esc(info.label)}</strong>${info.free ? ' — бесплатный' : ''}. Сменить можно в «Настройках»</li>
-        <li>Заведи ключ: <span class="word-ipa">${esc(info.console)}</span></li>
-        <li>Вставь его в «Настройках» портала и вернись сюда</li>
-      </ol>
-      <div class="callout warn mt-4">
-        <span class="callout-label">Про безопасность честно</span>
-        Ключ хранится в localStorage этого браузера и виден любому, кто
-        откроет консоль разработчика на этой машине. Поэтому на сайте,
-        доступном из интернета, разумнее бесплатный провайдер: утечка
-        такого ключа не стоит денег.
-      </div>
-      <button class="btn btn-primary mt-4" data-nav="settings">Открыть настройки</button>
-    </div>
-  `;
-}
-
 function renderResult() {
   const { corrected, errors, comment, level } = s.result;
 
@@ -198,7 +167,7 @@ export function renderWriting() {
   const words = s.text.trim().split(/\s+/).filter(Boolean).length;
   const enough = words >= s.task.minWords;
   const busy = s.status === 'checking';
-  const canCheck = hasKey();
+  const canCheck = canAsk();
 
   return `
     <div class="row-between mb-4">
@@ -236,7 +205,8 @@ export function renderWriting() {
               ${busy || !enough ? 'disabled' : ''}>
               ${busy ? 'Проверяю…' : 'Проверить'}
             </button>` : ''}
-            <button class="btn btn-ghost" data-writing-next ${busy ? 'disabled' : ''}>Другое задание</button>`
+            <button class="btn btn-ghost" data-writing-next ${busy ? 'disabled' : ''}>Другое задание</button>
+            ${canCheck ? `<span class="faint">Проверяет ${esc(providerInfo(activeProvider()).label)}</span>` : ''}`
       }
     </div>
 
