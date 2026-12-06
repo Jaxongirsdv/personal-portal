@@ -20,6 +20,11 @@ let routeParam = null; // проект из адреса: после «Пров�
 let cardTimer = 0;
 
 const $ = (name) => root.querySelector(`[data-o="${name}"]`);
+const SHARE_ENGLISH_KEY = 'aiOffice.shareEnglish';
+/** Сводка прогресса английского из портала; сломалась — задача уходит без неё. */
+const englishSummary = () => {
+  try { return String(portal.englishSummary?.() || ''); } catch { return ''; }
+};
 const api = async (path, opts = {}) => {
   const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
   const data = await r.json().catch(() => ({}));
@@ -125,7 +130,7 @@ const MARKUP = `
         <h2>Какую задачу поставить команде?</h2>
         <form data-o="taskForm">
           <textarea class="text-input" data-o="taskInput" rows="4" aria-label="Задача для команды"
-            placeholder="Например: сравнить три CRM для малого бизнеса и посчитать стоимость на год — или перевести письмо поставщику на английский"></textarea>
+            placeholder="Например: сравнить три CRM для малого бизнеса и посчитать стоимость на год — или составить план занятий английским на неделю"></textarea>
           <div class="office-modes" role="radiogroup" aria-label="Режим работы">
             <label class="office-mode"><input type="radio" name="office-mode" value="quick">
               <span><b>⚡ Быстрый</b><small>Один специалист, без проверки. Письма, переводы, короткие тексты, простые вопросы. Дешевле всего.</small></span></label>
@@ -139,6 +144,15 @@ const MARKUP = `
             <span>Специалисты могут запускать расчёты на Python на этом компьютере
               <small class="faint">— команды ограничены папкой проекта; у того, кто считает, нет доступа в интернет</small></span>
           </label>
+          <label class="office-opt" data-o="englishOpt" hidden>
+            <input type="checkbox" data-o="shareEnglish">
+            <span>Показать команде мой прогресс в английском
+              <small class="faint">— короткая сводка (уровень, трудные слова, слабые места) уйдёт в Claude вместе с задачей; её получит преподаватель английского</small></span>
+          </label>
+          <details class="office-english" data-o="englishDetails" hidden>
+            <summary>Что именно получит преподаватель</summary>
+            <pre data-o="englishText"></pre>
+          </details>
           <div class="office-submit">
             <span class="faint">Ctrl+Enter — отправить</span>
             <button class="btn btn-primary" data-o="runBtn">Запустить команду</button>
@@ -260,6 +274,17 @@ function build() {
   const mode = localStorage.getItem('aiOffice.mode');
   if (Object.hasOwn(MODE_LABEL, mode)) root.querySelector(`input[name="office-mode"][value="${mode}"]`).checked = true;
 
+  // Прогресс английского уходит команде только по галочке; выбор запоминается на этом компьютере
+  if (typeof portal.englishSummary === 'function') {
+    $('englishOpt').hidden = false;
+    $('englishDetails').hidden = false;
+    $('shareEnglish').checked = localStorage.getItem(SHARE_ENGLISH_KEY) === '1';
+    $('shareEnglish').addEventListener('change', () => localStorage.setItem(SHARE_ENGLISH_KEY, $('shareEnglish').checked ? '1' : '0'));
+    $('englishDetails').addEventListener('toggle', () => {
+      if ($('englishDetails').open) $('englishText').textContent = englishSummary() || 'Сводка пока пустая.';
+    });
+  }
+
   $('new').addEventListener('click', () => portal.navigate('office'));
   $('retry').addEventListener('click', async () => {
     if (await connect()) showRoute(routeParam);
@@ -294,7 +319,10 @@ function build() {
       localStorage.setItem('aiOffice.mode', mode);
       const p = await api('/api/projects', {
         method: 'POST',
-        body: JSON.stringify({ task: $('taskInput').value, allowCode: $('allowCode').checked, mode }),
+        body: JSON.stringify({
+          task: $('taskInput').value, allowCode: $('allowCode').checked, mode,
+          ...($('shareEnglish').checked ? { english: englishSummary() } : {}),
+        }),
       });
       $('taskInput').value = '';
       portal.navigate(`office:${p.id}`);
@@ -406,7 +434,7 @@ function handle(ev) {
       c.project = p;
       $('ptask').textContent = p.task;
       $('pmeta').textContent = new Date(p.createdAt).toLocaleString('ru-RU');
-      $('pmode').textContent = MODE_LABEL[p.mode] || MODE_LABEL.standard;
+      $('pmode').textContent = (MODE_LABEL[p.mode] || MODE_LABEL.standard) + (p.english ? ' · 🎓 с прогрессом английского' : '');
       p.messages.forEach((msg) => addMsg(msg));
       renderFiles(p.files, p.dir);
       setStatus(p.status, p.error);

@@ -65,3 +65,16 @@ test('ответ только на POST', async () => {
   const r = await fetch(`${BASE}/api/ask`);
   assert.equal(r.status, 404);
 });
+
+const start = (fields) => fetch(`${BASE}/api/projects`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ task: 'Составь план занятий английским', mode: 'quick', ...fields }),
+}).then((r) => r.json());
+
+test('сводка прогресса английского сохраняется с проектом — только текст и не больше предела', async () => {
+  assert.equal((await start({ english: '  - Уровень: A1  ' })).english, '- Уровень: A1');
+  assert.equal((await start({})).english, undefined, 'без галочки сводки нет');
+  assert.equal((await start({ english: { level: 'A1' } })).english, undefined, 'не текст — не сводка');
+  assert.equal((await start({ english: 'я'.repeat(7000) })).english.length, 6000);
+});

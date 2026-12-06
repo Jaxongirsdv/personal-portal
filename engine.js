@@ -57,7 +57,7 @@ export async function ask({ system, prompt, model, tools = [], cwd, maxTokens = 
   const engine = await engineName();
   if (engine === 'cli') return runCli({ system, prompt, model, tools, cwd, signal, h });
   if (engine === 'api') return runApi({ system, prompt, model, maxTokens, signal, h });
-  if (engine === 'mock') return runMock({ system, tools, cwd, h });
+  if (engine === 'mock') return runMock({ system, prompt, tools, cwd, h });
   throw new Error('Нет доступа к Claude: войдите в Claude Code (claude auth login) или добавьте ключ API.');
 }
 
@@ -233,7 +233,7 @@ function pickFinal(turns, fallback = '') {
 
 // ---------- Тестовый режим ----------
 
-async function runMock({ system, tools, cwd, h }) {
+async function runMock({ system, prompt = '', tools, cwd, h }) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const type = async (text) => {
     for (const ch of text.match(/.{1,6}/gs)) { await sleep(12); h.onDelta(ch); }
@@ -241,13 +241,20 @@ async function runMock({ system, tools, cwd, h }) {
   const usage = (text) => h.onUsage({ in: 1500 + system.length, out: Math.ceil(text.length / 3), cached: 900, usd: 0.004 });
   if (system.includes('ТОЛЬКО JSON')) {
     // Разбор замечаний (глубокий режим), выбор одного исполнителя (быстрый) или план команды (обычный)
-    const plan = system.includes('"fixes"')
-      ? '{"note":"Тест: критик нашёл ошибку в расчёте.","fixes":[{"agent":"engineer","task":"Пересчитай таблицу с исправленной ценой."}]}'
-      : system.includes('ОДНОГО')
-        ? '{"vision":"Тест: один исполнитель.","assignments":[{"agent":"new","name":"Переводчик","title":"Перевод и редактура EN↔RU","emoji":"🌐","role":"Переводит деловые письма.","tools":"none","task":"Переведи текст."}]}'
-        : '{"vision":"Тестовое видение.","assignments":[{"agent":"analyst","task":"Тест 1"},' +
-          '{"agent":"new","name":"Маркетолог","title":"Продвижение в соцсетях","emoji":"📣","role":"Знает рекламу.","tools":"web","task":"Тест найма"},' +
-          '{"agent":"engineer","task":"Тест 2"}]}';
+    // Задача про английский — преподавателю: так в тестовом режиме видно и его, и сводку прогресса
+    const english = /английск/i.test(prompt.split('\n\n')[0] || '');
+    let plan;
+    if (system.includes('"fixes"')) {
+      plan = '{"note":"Тест: критик нашёл ошибку в расчёте.","fixes":[{"agent":"engineer","task":"Пересчитай таблицу с исправленной ценой."}]}';
+    } else if (english) {
+      plan = '{"vision":"Тест: задача про английский.","assignments":[{"agent":"teacher","task":"Составь план занятий."}]}';
+    } else if (system.includes('ОДНОГО')) {
+      plan = '{"vision":"Тест: один исполнитель.","assignments":[{"agent":"new","name":"Переводчик","title":"Перевод и редактура EN↔RU","emoji":"🌐","role":"Переводит деловые письма.","tools":"none","task":"Переведи текст."}]}';
+    } else {
+      plan = '{"vision":"Тестовое видение.","assignments":[{"agent":"analyst","task":"Тест 1"},' +
+        '{"agent":"new","name":"Маркетолог","title":"Продвижение в соцсетях","emoji":"📣","role":"Знает рекламу.","tools":"web","task":"Тест найма"},' +
+        '{"agent":"engineer","task":"Тест 2"}]}';
+    }
     await type(plan);
     usage(plan);
     return plan;
@@ -275,7 +282,9 @@ async function runMock({ system, tools, cwd, h }) {
     writeFileSync(join(cwd, 'result.csv'), '﻿Параметр;Значение\nСкорость;1\n', 'utf8');
     await tool(SHELL, { command: 'python calc.py' });
   }
-  const text = '## Тестовый ответ\n\nЭто **проверка** интерфейса, цена — $100 ([пример](https://example.com/specs)).\n\n' +
+  // Только тот, кому сводку передали (преподаватель), а не те, кто потом читает его работу
+  const got = prompt.includes('Сводка прогресса ученика из раздела') ?'Сводка прогресса ученика получена.\n\n' : '';
+  const text = '## Тестовый ответ\n\n' + got + 'Это **проверка** интерфейса, цена — $100 ([пример](https://example.com/specs)).\n\n' +
     '| Параметр | Значение |\n|---|---|\n| Скорость | 1 |\n\n- пункт со ссылкой https://example.com/raw.\n\n' +
     '## Источники\n- [Пример](https://example.com/specs)\n';
   await type(text);

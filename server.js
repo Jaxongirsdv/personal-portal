@@ -65,9 +65,15 @@ for (const id of projectIds()) {
   }
 }
 
-function startProject(task, allowCode, mode) {
+// Сводка прогресса английского от портала: только текст и не длиннее этого
+const ENGLISH_LIMIT = 6000;
+
+function startProject(task, allowCode, mode, english) {
   const id = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
-  const project = { id, task, mode, allowCode, createdAt: Date.now(), status: 'running', messages: [], result: null };
+  const project = {
+    id, task, mode, allowCode, ...(english ? { english } : {}),
+    createdAt: Date.now(), status: 'running', messages: [], result: null,
+  };
   const workdir = projectDir(id);
   mkdirSync(workdir, { recursive: true });
   const entry = { project, listeners: new Set(), events: [], abort: new AbortController() };
@@ -226,10 +232,11 @@ http.createServer(async (req, res) => {
       return json(res, 200, list);
     }
     if (p === '/api/projects' && req.method === 'POST') {
-      const { task, allowCode, mode } = await body(req);
-      if (!task?.trim()) return json(res, 400, { error: 'Пустая задача' });
+      const { task, allowCode, mode, english } = await body(req);
+      if (typeof task !== 'string' || !task.trim()) return json(res, 400, { error: 'Пустая задача' });
       if (!(await engineName())) return json(res, 400, { error: 'Нет доступа к Claude: войдите в Claude Code или добавьте ключ API.' });
-      return json(res, 200, startProject(task.trim(), allowCode !== false, Object.hasOwn(MODES, mode) ? mode : 'standard'));
+      const summary = typeof english === 'string' ? english.trim().slice(0, ENGLISH_LIMIT) : '';
+      return json(res, 200, startProject(task.trim(), allowCode !== false, Object.hasOwn(MODES, mode) ? mode : 'standard', summary));
     }
     let m;
     if ((m = p.match(/^\/api\/projects\/([\w-]+)$/))) {

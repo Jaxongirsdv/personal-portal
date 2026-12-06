@@ -7,7 +7,7 @@
     "start": "npm run portal && node server.js",
     "portal": "npm --prefix ../english-portal run build",
     "dev": "node --watch server.js",
-    "test": "node --test test/ask.test.js test/server.test.js"
+    "test": "node --test test/ask.test.js test/office.test.js test/server.test.js"
   },
   "license": "ISC",
   "type": "module",
