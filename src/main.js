@@ -1027,12 +1027,12 @@ function renderKeepingNoteFocus() {
   if (typeof selFrom === 'number') fresh.setSelectionRange(selFrom, selTo);
 }
 
-// Разделы с этого компьютера подключаются до первой отрисовки: иначе
-// закладка на такой раздел открывала бы «Сегодня». На GitHub Pages
-// и на телефоне загрузка даже не начинается.
+// ИИ-офис подключается до первой отрисовки: иначе закладка на его раздел
+// открывала бы «Сегодня». Его код — отдельный кусок сборки: на GitHub Pages
+// и на телефоне он даже не загружается.
 loadExtensions({
   hostname: window.location.hostname,
-  url: new URL('extensions.js', document.baseURI).href,
+  load: () => import('./office/index.js'),
   api: portalApi,
 }).finally(start);
 

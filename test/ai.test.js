@@ -330,7 +330,7 @@ test('ошибку ИИ-офиса ученик видит его же слов�
   resetState();
   resetAiProviders();
   const down = Object.assign(new Error('fetch failed'), {
-    userMessage: 'Сервер ИИ-офиса не отвечает. Запустите его: npm start в папке ai-office.',
+    userMessage: 'Сервер ИИ-офиса не отвечает. Запустите его: npm start в папке портала.',
   });
   registerAiProvider({ id: 'office', label: 'ИИ-офис', ask: async () => { throw down; } });
 

@@ -1,7 +1,7 @@
-// AI Office — веб-сервер. Запуск: npm start, затем откройте http://localhost:3300
+// Сервер ИИ-офиса. Запуск: npm start в папке портала, затем откройте http://localhost:3300
 //
-// На этом компьютере сервер открывает весь «Личный портал», а ИИ-офис становится его разделом.
-// Портал берётся из сборки соседней папки english-portal, раздел офиса — из папки portal/.
+// На этом компьютере сервер открывает весь «Личный портал» из его сборки (dist/), а ИИ-офис
+// становится разделом портала: его экран собирается вместе с порталом из src/office/.
 
 import http from 'node:http';
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, statSync } from 'node:fs';
@@ -29,11 +29,9 @@ const PROJECTS = process.env.AI_OFFICE_PROJECTS ? resolve(process.env.AI_OFFICE_
 const ENV_FILE = join(ROOT, '.env');
 mkdirSync(PROJECTS, { recursive: true });
 
-// Сборка портала (npm start собирает её сама) и раздел офиса для него.
-// PORTAL_DIST — другая сборка портала, если она лежит не по соседству.
-const PORTAL_DIST = resolve(process.env.PORTAL_DIST || join(ROOT, '..', 'english-portal', 'dist'));
+// Сборка портала (npm start собирает её сама). PORTAL_DIST — другая сборка, если нужна она
+const PORTAL_DIST = resolve(process.env.PORTAL_DIST || join(ROOT, '..', 'dist'));
 const PORTAL_ASSETS = join(PORTAL_DIST, 'assets');
-const SECTION = join(ROOT, 'portal');
 
 // .env → process.env
 function loadEnv() {
@@ -195,8 +193,8 @@ function sendStatic(res, dir, rel) {
 const PORTAL_MISSING = `<!DOCTYPE html><html lang="ru"><meta charset="utf-8"><title>Портал не собран</title>
 <body style="font:16px/1.6 'Segoe UI',sans-serif;max-width:640px;margin:60px auto;padding:0 20px;color:#202b29;background:#f4f0e8">
 <h1>Портал ещё не собран</h1>
-<p>Сервер ИИ-офиса открывает «Личный портал», но не нашёл его сборку в папке <code>english-portal/dist</code>.</p>
-<p>Запустите офис командой <code>npm start</code> в папке <code>ai-office</code>: она сначала соберёт портал.</p>
+<p>Сервер ИИ-офиса открывает «Личный портал», но не нашёл его сборку в папке <code>dist</code>.</p>
+<p>Запустите его командой <code>npm start</code> в папке портала: она сначала соберёт портал.</p>
 </body></html>`;
 
 http.createServer(async (req, res) => {
@@ -277,10 +275,7 @@ http.createServer(async (req, res) => {
       return;
     }
     if (p.startsWith('/api/')) return json(res, 404, { error: 'Нет такого адреса' });
-    // Раздел офиса для портала: extensions.js портал ищет рядом с собой, остальное лежит под /office/
-    if (p === '/extensions.js') return sendStatic(res, SECTION, 'extensions.js');
-    if (p.startsWith('/office/')) return sendStatic(res, SECTION, p.slice('/office/'.length));
-    // Всё остальное — сам портал
+    // Всё остальное — сам портал, вместе с разделом офиса
     if (!existsSync(join(PORTAL_DIST, 'index.html'))) {
       res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(PORTAL_MISSING);

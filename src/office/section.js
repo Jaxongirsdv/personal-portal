@@ -14,7 +14,7 @@ let root = null; // постоянный элемент раздела
 let TEAM = {};
 let CAPS = {};
 let projects = []; // список проектов: колонка слева и карточка на «Сегодня»
-let reachable = true; // отвечает ли сервер: портал мог открыться из сохранённой копии и без него
+let reachable = true; // отвечает ли сервер: он может остановиться, пока портал открыт
 let current = null; // { id, es, msgs: Map, project, result }
 let routeParam = null; // проект из адреса: после «Проверить снова» открывается он же
 let cardTimer = 0;
@@ -96,8 +96,8 @@ const MARKUP = `
 
   <section class="card card--still office-down" data-o="down" hidden>
     <h2>Сервер ИИ-офиса не отвечает</h2>
-    <p>Портал открылся из сохранённой копии, а агентам нужен запущенный сервер.
-      Запустите его в папке <code>ai-office</code> командой <code>npm start</code>.</p>
+    <p>Сервер остановился, а агентам он нужен.
+      Запустите его в папке портала командой <code>npm start</code>.</p>
     <button class="btn" data-o="retry">Проверить снова</button>
   </section>
 
@@ -118,7 +118,7 @@ const MARKUP = `
           Выполните в терминале <code>claude auth login</code>, войдите в аккаунт и нажмите
           <button class="office-link" data-o="recheck">проверить снова</button>.</p>
         <p class="faint">Или вставьте ключ Claude API (начинается с <code>sk-ant-</code>): тогда агенты будут только писать текст, без инструментов.
-          Ключ сохранится только на этом компьютере, в файле <code>.env</code> папки ai-office.</p>
+          Ключ сохранится только на этом компьютере, в файле <code>server/.env</code> папки портала.</p>
         <form class="office-row" data-o="keyForm">
           <input class="text-input" data-o="keyInput" type="password" placeholder="sk-ant-..." autocomplete="off" aria-label="Ключ Claude API">
           <button class="btn">Сохранить</button>
@@ -197,11 +197,15 @@ const MARKUP = `
 
 // ---------- Раздел для портала ----------
 
+/**
+ * Раздел офиса или null, если сервер офиса не отвечает: значит, портал открыт не с него
+ * (при разработке или из сохранённой копии), и показывать в меню нечего.
+ */
 export async function createOfficeSection(portalApi) {
   portal = portalApi;
-  await addStyles();
   build();
-  if (await connect()) await loadProjects();
+  if (!(await connect())) return null;
+  await loadProjects();
   return {
     id: 'office',
     icon: '🤖',
@@ -222,18 +226,6 @@ export async function createOfficeSection(portalApi) {
     homeCard: () => cardHtml(),
     mountHomeCard,
   };
-}
-
-function addStyles() {
-  if (document.querySelector('link[data-office-styles]')) return Promise.resolve();
-  const link = document.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = new URL('./section.css', import.meta.url).href;
-  link.dataset.officeStyles = '';
-  // Ждём стили, чтобы раздел, открытый по закладке, не мелькнул без оформления
-  const loaded = new Promise((ok) => { link.onload = link.onerror = ok; });
-  document.head.append(link);
-  return loaded;
 }
 
 function showRoute(param) {
@@ -698,7 +690,7 @@ function cardHtml({ still = false } = {}) {
   let text = 'Директор разберёт задачу, специалисты найдут данные и посчитают, критик проверит.';
   if (!reachable) {
     title = 'Сервер не запущен';
-    text = 'Запустите его в папке <code>ai-office</code> командой <code>npm start</code>.';
+    text = 'Запустите его в папке портала командой <code>npm start</code>.';
   } else if (running.length) {
     title = running.length === 1 ? 'Команда работает' : `В работе ${running.length} ${plural(running.length, ['задача', 'задачи', 'задач'])}`;
     text = esc(running[0].task);

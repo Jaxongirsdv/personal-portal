@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'server');
 const PORT = 3390 + Math.floor(Math.random() * 9);
 const BASE = `http://127.0.0.1:${PORT}`;
 const projects = mkdtempSync(join(tmpdir(), 'ai-office-test-'));

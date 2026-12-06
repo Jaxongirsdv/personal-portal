@@ -2,22 +2,43 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "english-portal",
+      "name": "portal-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 5173
     },
     {
-      "name": "english-portal-prod",
+      "name": "portal-preview",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "start"],
+      "runtimeArgs": [
+        "run",
+        "preview"
+      ],
       "port": 4173
     },
     {
-      "name": "english-portal-pages",
+      "name": "portal-pages",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["vite", "preview", "--base", "/english-portal/", "--port", "4174"],
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "--base",
+        "/personal-portal/",
+        "--port",
+        "4174"
+      ],
       "port": 4174
+    },
+    {
+      "name": "portal-office",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "start"
+      ],
+      "port": 3300
     }
   ]
 }

@@ -9,3 +9,7 @@ public/icon-512.png
 *.local
 .DS_Store
 english-portal-backup-*.json
+
+# ИИ-офис: ключ Claude API и результаты задач остаются на этом компьютере
+server/.env
+server/projects/

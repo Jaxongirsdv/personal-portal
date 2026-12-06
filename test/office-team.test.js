@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.AI_OFFICE_MOCK = '1';
-const { runProject } = await import('../office.js');
-const { WORKERS, TEAM } = await import('../team.js');
+const { runProject } = await import('../server/office.js');
+const { WORKERS, TEAM } = await import('../server/team.js');
 
 const workdir = mkdtempSync(join(tmpdir(), 'ai-office-office-'));
 test.after(() => rmSync(workdir, { recursive: true, force: true }));

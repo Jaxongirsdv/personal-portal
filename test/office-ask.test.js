@@ -1,7 +1,7 @@
 // Ответ модели для раздела «Английский»: проверка запроса, разбор ответа и тестовые ответы.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { askError, askSystem, parseAnswer, mockAnswer } from '../ask.js';
+import { askError, askSystem, parseAnswer, mockAnswer } from '../server/ask.js';
 
 const REVIEW = {
   corrected: { type: 'string' },

@@ -1,8 +1,8 @@
 /**
- * Разделы с этого компьютера (extensions.js).
+ * Разделы с этого компьютера (ИИ-офис).
  *
  * Главное здесь — портал на GitHub Pages и на телефоне остаётся прежним:
- * файл разделов там даже не ищут. А раздел с компьютера не может ни
+ * код офиса там даже не загружается. А раздел с компьютера не может ни
  * подменить встроенный экран, ни уронить портал.
  */
 import test from 'node:test';
@@ -26,7 +26,6 @@ const { resetState } = await import('../src/core/storage.js');
 const { reloadNotes } = await import('../src/core/notes.js');
 const { renderHome } = await import('../src/views/home.js');
 
-const FILE_URL = 'http://localhost:3300/extensions.js';
 const office = (fields = {}) => ({ id: 'office', icon: '🤖', label: 'ИИ-офис', render: () => '<p>офис</p>', ...fields });
 const reserved = { reserved: isBuiltInRoute };
 
@@ -46,28 +45,24 @@ test('разделы ищутся только когда портал откр�
 test('на GitHub Pages файл разделов даже не загружается', async () => {
   resetExtensions();
   let loaded = false;
-  const ok = await loadExtensions({ hostname: 'user.github.io', url: FILE_URL, api: {}, load: async () => { loaded = true; } });
+  const ok = await loadExtensions({ hostname: 'user.github.io', api: {}, load: async () => { loaded = true; } });
 
   assert.equal(ok, false);
   assert.equal(loaded, false);
 });
 
-test('раздел подключается: файл получает api портала и регистрирует себя', async () => {
+test('раздел подключается: модуль получает api портала и регистрирует себя', async () => {
   resetExtensions();
   const api = { registerSection: (section) => registerSection(section, reserved) };
   let seen = null;
   const ok = await loadExtensions({
     hostname: 'localhost',
-    url: FILE_URL,
     api,
-    load: async (href) => {
-      seen = href;
-      return { default: (portal) => portal.registerSection(office()) };
-    },
+    load: async () => ({ default: (portal) => { seen = portal; portal.registerSection(office()); } }),
   });
 
   assert.equal(ok, true);
-  assert.equal(seen, FILE_URL);
+  assert.equal(seen, api);
   assert.deepEqual(extensionSections().map((s) => s.id), ['office']);
 });
 
@@ -75,12 +70,11 @@ test('нет файла, нет register() или раздел сломан — 
   resetExtensions();
   const { errors, restore } = captureErrors();
   try {
-    const missing = await loadExtensions({ hostname: 'localhost', url: FILE_URL, api: {}, load: async () => { throw new TypeError('404'); } });
-    const empty = await loadExtensions({ hostname: 'localhost', url: FILE_URL, api: {}, load: async () => ({}) });
+    const missing = await loadExtensions({ hostname: 'localhost', api: {}, load: async () => { throw new TypeError('404'); } });
+    const empty = await loadExtensions({ hostname: 'localhost', api: {}, load: async () => ({}) });
     const broken = await loadExtensions({
       hostname: 'localhost',
-      url: FILE_URL,
-      api: {},
+        api: {},
       load: async () => ({ default: () => { throw new Error('сломан'); } }),
     });
 
@@ -95,7 +89,7 @@ test('нет файла, нет register() или раздел сломан — 
 test('завис сервер — портал не ждёт его дольше отведённого', async () => {
   resetExtensions();
   const started = Date.now();
-  const ok = await loadExtensions({ hostname: 'localhost', url: FILE_URL, api: {}, load: () => new Promise(() => {}), timeout: 30 });
+  const ok = await loadExtensions({ hostname: 'localhost', api: {}, load: () => new Promise(() => {}), timeout: 30 });
 
   assert.equal(ok, false);
   assert.ok(Date.now() - started < 1000);
