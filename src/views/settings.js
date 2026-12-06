@@ -143,8 +143,9 @@ export function renderSettings() {
     <div class="card mb-4">
       <h3 style="margin-top:0">Синхронизация между устройствами</h3>
       <p class="faint">
-        Прогресс хранится в приватном GitHub Gist. Занимайся где угодно —
-        карточки, уроки и стрик сливаются, ничего не теряется.
+        Прогресс английского хранится в приватном GitHub Gist. Занимайся
+        где угодно — карточки, уроки и стрик сливаются, ничего не теряется.
+        Заметки сюда не попадают: они остаются в этом браузере.
       </p>
 
       ${
@@ -206,7 +207,7 @@ export function renderSettings() {
 
     <div class="card">
       <h3 style="margin-top:0">Данные</h3>
-      <p class="faint">Прогресс живёт в localStorage этого браузера. Очистка данных сайта сотрёт его — делай бэкап.</p>
+      <p class="faint">Прогресс живёт в localStorage этого браузера. Очистка данных сайта сотрёт его — делай бэкап. Заметок в этом бэкапе нет: для них есть «Экспорт» в разделе «Заметки».</p>
       <div class="row mt-4">
         <button class="btn" data-action="export">Скачать бэкап</button>
         <button class="btn" data-action="import">Загрузить бэкап</button>

@@ -27,7 +27,6 @@ test('навигация содержит уникальные идентифи�
 test('вложенные режимы остаются в своём основном разделе', () => {
   assert.equal(primarySection('listening'), 'review');
   assert.equal(primarySection('lesson'), 'roadmap');
-  assert.equal(primarySection('settings'), 'progress');
   assert.deepEqual(sectionTabs('reading').map((tab) => tab.id), ['roadmap', 'reading', 'dialogue']);
   assert.equal(primarySection('b2-speaking'), 'exam-skills');
   assert.equal(primarySection('b2-reading'), 'exam-skills');
@@ -74,9 +73,9 @@ test('hash сохраняет маршрут и параметр урока', ()
   assert.deepEqual(routeFromHash('#/lesson:a1-u2-l3'), { name: 'lesson', param: 'a1-u2-l3' });
 });
 
-test('пустой или неизвестный hash открывает главную', () => {
-  assert.deepEqual(routeFromHash(''), { name: 'dashboard', param: null });
-  assert.deepEqual(routeFromHash('#/unknown'), { name: 'dashboard', param: null });
+test('пустой или неизвестный hash открывает общий экран «Сегодня»', () => {
+  assert.deepEqual(routeFromHash(''), { name: 'home', param: null });
+  assert.deepEqual(routeFromHash('#/unknown'), { name: 'home', param: null });
 });
 
 test('экзаменационный центр имеет отдельный маршрут', () => {
@@ -95,7 +94,7 @@ test('экзаменационный центр имеет отдельный м
   assert.deepEqual(routeFromHash('#/b2-full-mock'), { name: 'b2-full-mock', param: null });
 });
 
-test('пустой адрес может открыть последнюю выбранную программу', () => {
+test('запасной маршрут для пустого адреса можно задать явно', () => {
   assert.deepEqual(routeFromHash('', 'exam'), { name: 'exam', param: null });
   assert.deepEqual(routeFromHash('', 'dashboard'), { name: 'dashboard', param: null });
 });

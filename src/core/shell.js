@@ -1,0 +1,63 @@
+/**
+ * Общий каркас портала: главное меню и меню английского.
+ *
+ * Разметка собирается здесь, а не в main.js, чтобы её можно было проверить
+ * тестами без браузера.
+ *
+ * Уровней навигации не больше трёх, и каждый живёт в своём месте:
+ *   1. разделы портала — боковая панель, на телефоне нижняя;
+ *   2. экраны английского — вкладки над содержимым, рядом выбор программы;
+ *   3. режимы внутри «Курса» и «Практики» — маленькие вкладки под ними.
+ */
+import { APPS, SETTINGS, appHome } from './apps.js';
+import { navigationForProgram, primarySection, sectionTabs } from './navigation.js';
+
+const badge = (count) => (count ? `<span class="badge">${count}</span>` : '');
+
+function menuItem(item, target, active, extra = '') {
+  return `<button class="nav-item${active ? ' active' : ''}${extra}" data-nav="${target}"${active ? ' aria-current="page"' : ''}>`;
+}
+
+/**
+ * Главное меню. У английского — число карточек к повторению: оно зовёт
+ * заниматься, даже когда открыт другой раздел.
+ */
+export function renderMainMenu({ activeApp, activeProgram, due = 0 }) {
+  const sections = APPS.map((app) => `${menuItem(app, appHome(app.id, activeProgram), app.id === activeApp)}
+      <span aria-hidden="true">${app.icon}</span><span>${app.label}</span>${app.id === 'english' ? badge(due) : ''}
+    </button>`).join('');
+  const settings = `${menuItem(SETTINGS, SETTINGS.id, activeApp === SETTINGS.id, ' nav-item--settings')}
+      <span aria-hidden="true">${SETTINGS.icon}</span><span>${SETTINGS.label}</span>
+    </button>`;
+  return `<nav class="main-menu" aria-label="Разделы портала">${sections}${settings}</nav>`;
+}
+
+/** Режимы внутри «Курса» и «Практики». */
+function renderSectionTabs(routeName) {
+  const tabs = sectionTabs(routeName);
+  if (!tabs.length) return '';
+  return `<nav class="section-tabs" aria-label="Режим">
+    ${tabs.map((tab) => `<button class="section-tab${routeName === tab.id ? ' active' : ''}" data-nav="${tab.id}">${tab.label}</button>`).join('')}
+  </nav>`;
+}
+
+/** Меню английского: экраны выбранной программы и переключатель программ. */
+export function renderEnglishNav({ routeName, activeProgram, due = 0 }) {
+  const activeSection = primarySection(routeName);
+  const exam = activeProgram === 'exam';
+  const tabs = navigationForProgram(activeProgram).map((item) => {
+    const active = item.id === activeSection;
+    return `<button class="subnav__tab${active ? ' active' : ''}" data-nav="${item.id}"${active ? ' aria-current="page"' : ''}>
+      <span aria-hidden="true">${item.icon}</span><span>${item.label}</span>${item.id === 'review' ? badge(due) : ''}
+    </button>`;
+  }).join('');
+
+  return `<nav class="subnav" aria-label="Английский">
+      <div class="subnav__tabs">${tabs}</div>
+      <div class="program-switcher" role="group" aria-label="Программа обучения">
+        <button class="${exam ? '' : 'active'}" data-program="foundation" aria-pressed="${!exam}">База</button>
+        <button class="${exam ? 'active' : ''}" data-program="exam" aria-pressed="${exam}">Экзамен B2</button>
+      </div>
+    </nav>
+    ${renderSectionTabs(routeName)}`;
+}

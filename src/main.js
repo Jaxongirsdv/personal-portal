@@ -10,16 +10,18 @@ import { initAutoSync, syncStatus, isEnabled as autoSyncEnabled } from './core/a
 import { setFilter, setQuery, setVocabControl, setVocabPage } from './views/vocab.js';
 import { esc } from './core/ui.js';
 import {
-  navigationForProgram,
   parseRoute,
-  primarySection,
   programForRoute,
-  sectionTabs,
   routeFromHash,
   routeHash,
   routeTarget,
 } from './core/navigation.js';
 import { renderRoute } from './core/render-route.js';
+import { appById, appForRoute } from './core/apps.js';
+import { renderEnglishNav, renderMainMenu } from './core/shell.js';
+import { createNote, deleteNote, findNoteByTitle, getNote, noteTitle, updateNote } from './core/notes.js';
+import * as Notes from './views/notes.js';
+import { renderNotesCard } from './views/home.js';
 import {
   handleSettingChange,
   doExport,
@@ -50,9 +52,8 @@ import { isLessonUnlocked } from './core/curriculum-progress.js';
 
 const app = document.getElementById('app');
 
-const initialState = loadState();
-const initialRoute = initialState.settings.activeProgram === 'exam' ? 'exam' : 'dashboard';
-let route = routeFromHash(window.location.hash, initialRoute);
+// Без адреса портал открывается общим экраном «Сегодня»
+let route = routeFromHash(window.location.hash);
 
 function applyRoute(target) {
   let { name, param } = parseRoute(target);
@@ -62,11 +63,12 @@ function applyRoute(target) {
     param = null;
   }
 
-  if (name !== 'settings') {
-    const nextProgram = programForRoute(name);
-    if (loadState().settings.activeProgram !== nextProgram) {
-      update((state) => { state.settings.activeProgram = nextProgram; });
-    }
+  // Программу английского переключают только его собственные экраны:
+  // настройки и другие разделы портала оставляют её какой была
+  const program = loadState().settings.activeProgram;
+  const nextProgram = programForRoute(name, program);
+  if (nextProgram !== program) {
+    update((state) => { state.settings.activeProgram = nextProgram; });
   }
 
   if (name === 'review' && param === 'mistakes') {
@@ -100,6 +102,8 @@ function applyRoute(target) {
   if (name !== 'b2-speaking') B2Speaking.exitB2Speaking();
   if (name !== 'b2-mock') exitB2Mock();
   if (name !== 'milestone') Milestone.exitMilestone();
+  // Правка заметки заканчивается, как только уходим с неё
+  if (name !== 'notes' || param !== Notes.editingNoteId()) Notes.stopEditing();
 
   if (name === 'lesson' && param) Lesson.startLesson(param);
   if (name === 'review') Review.openReview();
@@ -151,6 +155,12 @@ function syncBadge() {
   return '<span class="faint">↕ автосинхронизация</span>';
 }
 
+/** Низ боковой панели: ритм занятий и состояние синхронизации. */
+function sidebarFooter() {
+  const state = loadState();
+  return `🔥 ${state.streak} дн. подряд<br />⭐ ${state.xp} XP${autoSyncEnabled() ? `<br />${syncBadge()}` : ''}`;
+}
+
 function render() {
   const state = loadState();
   const theme = state.settings.theme === 'dark' ? 'dark' : 'light';
@@ -159,46 +169,25 @@ function render() {
     'content',
     theme === 'dark' ? '#101c1b' : '#f4f0e8',
   );
+  const activeApp = appForRoute(route.name);
+  document.title = `${appById(activeApp).label} — Личный портал`;
   const due = dueCardIds(allVocabIds()).length;
   const activeProgram = programForRoute(route.name, state.settings.activeProgram);
-  const navItems = navigationForProgram(activeProgram);
-  const activeSection = primarySection(route.name);
-  const tabs = sectionTabs(route.name);
+  const pageTop = `${activeApp === 'english' ? renderEnglishNav({ routeName: route.name, activeProgram, due }) : ''}${
+    hasSaveError() ? `<div class="storage-warning" role="alert">
+      <span>⚠ Прогресс английского пока не сохраняется в браузере.</span>
+      <button data-nav="settings">Открыть настройки</button>
+    </div>` : ''}`;
 
   app.innerHTML = `
     <div class="app">
       <aside class="sidebar">
-        <div class="logo">English<span>Portal</span></div>
-        <div class="program-switcher program-switcher--sidebar" aria-label="Программа обучения">
-          <button class="${activeProgram === 'foundation' ? 'active' : ''}" data-program="foundation">База</button>
-          <button class="${activeProgram === 'exam' ? 'active' : ''}" data-program="exam">Экзамен B2</button>
-        </div>
-        ${navItems.map(
-          (n) => `<button class="nav-item${activeSection === n.id ? ' active' : ''}" data-nav="${n.id}">
-            <span>${n.icon}</span><span>${n.label}</span>
-            ${n.id === 'review' && due ? `<span class="badge">${due}</span>` : ''}
-          </button>`,
-        ).join('')}
-        <div class="sidebar-footer">
-          🔥 ${state.streak} дн. подряд<br />
-          ⭐ ${state.xp} XP
-          ${autoSyncEnabled() ? `<br />${syncBadge()}` : ''}
-          <button class="settings-link" data-nav="settings" aria-label="Открыть настройки">⚙ Настройки</button>
-        </div>
+        <div class="logo">Личный <span>портал</span></div>
+        ${renderMainMenu({ activeApp, activeProgram, due })}
+        <div class="sidebar-footer">${sidebarFooter()}</div>
       </aside>
       <main class="main">
-        <div class="program-switcher program-switcher--main" aria-label="Программа обучения">
-          <button class="${activeProgram === 'foundation' ? 'active' : ''}" data-program="foundation">Укреплять базу</button>
-          <button class="${activeProgram === 'exam' ? 'active' : ''}" data-program="exam">Экзамен B2</button>
-        </div>
-        ${hasSaveError() ? `<div class="storage-warning" role="alert">
-          <span>⚠ Прогресс пока не сохраняется в браузере.</span>
-          <button data-nav="settings">Открыть настройки</button>
-        </div>` : ''}
-        ${tabs.length ? `<nav class="section-tabs" aria-label="Раздел">
-          ${tabs.map((tab) => `<button class="section-tab${route.name === tab.id || (tab.id === 'exam' && ['b2-mock', 'b2-full-mock', 'b2-reading', 'b2-listening', 'b2-writing', 'b2-speaking'].includes(route.name)) ? ' active' : ''}" data-nav="${tab.id}">${tab.label}</button>`).join('')}
-        </nav>` : ''}
-        ${route.name === 'settings' ? `<button class="back-link" data-nav="${activeProgram === 'exam' ? 'exam' : 'progress'}">← Назад</button>` : ''}
+        ${pageTop ? `<div class="page-top">${pageTop}</div>` : ''}
         ${renderRoute(route)}
       </main>
     </div>
@@ -207,6 +196,31 @@ function render() {
   // Карточка воспроизведения без ввода не работает, поэтому поле забирает
   // фокус само — иначе на каждом слове пришлось бы сначала целиться в него.
   document.querySelector('[data-prod-input]')?.focus();
+  // Новая заметка: курсор в заголовке, текст «Новая заметка» выделен под замену
+  const autofocus = document.querySelector('[data-autofocus]');
+  if (autofocus) {
+    autofocus.focus();
+    autofocus.select();
+  }
+  // Граф рисуется на готовом холсте: ему нужен настоящий размер
+  const graph = document.querySelector('[data-notes-graph]');
+  if (graph) Notes.drawNotesGraph(graph);
+}
+
+/** После правки заметки обновляем список и сводку, не трогая поля ввода. */
+function refreshNotesChrome() {
+  const list = document.querySelector('[data-notes-list]');
+  if (list) list.innerHTML = Notes.renderNoteList(document.querySelector('.notes-pane [data-note-id]')?.dataset.noteId);
+  const stats = document.querySelector('[data-notes-stats]');
+  if (stats) stats.textContent = Notes.statsLine();
+  const saved = document.querySelector('[data-note-saved]');
+  if (saved) saved.textContent = Notes.saveStatusText();
+}
+
+/** Открыть заметку на правку — новую или по ссылке [[…]] на несуществующую. */
+function editNote(note, options) {
+  Notes.startEditing(note.id, options);
+  navigate(`notes:${note.id}`);
 }
 
 /* ---------- Делегированные обработчики ---------- */
@@ -250,6 +264,66 @@ app.addEventListener('click', (e) => {
   const nav = target('[data-nav]');
   if (nav) {
     navigate(nav.dataset.nav);
+    return;
+  }
+
+  // Заметки
+  if (target('[data-note-new]')) {
+    editNote(createNote(), { fresh: true });
+    return;
+  }
+  const noteLink = target('[data-note-link]');
+  if (noteLink) {
+    // Ссылка на заметку, которой ещё нет, создаёт её — так связи и пишутся
+    const title = noteLink.dataset.noteLink;
+    const existing = findNoteByTitle(title);
+    if (existing) navigate(`notes:${existing.id}`);
+    else editNote(createNote({ title }));
+    return;
+  }
+  const openNoteId = target('[data-note-id]')?.dataset.noteId;
+  if (target('[data-note-edit]')) {
+    const note = getNote(openNoteId);
+    if (note) editNote(note);
+    return;
+  }
+  if (target('[data-note-done]')) {
+    Notes.stopEditing();
+    render();
+    return;
+  }
+  const noteStatus = target('[data-note-status]');
+  if (noteStatus && openNoteId) {
+    if (updateNote(openNoteId, { status: noteStatus.dataset.noteStatus })) render();
+    return;
+  }
+  if (target('[data-note-delete]') && openNoteId) {
+    const note = getNote(openNoteId);
+    if (note && confirm(`Удалить заметку «${noteTitle(note)}»? Вернуть её будет нельзя.`)) {
+      deleteNote(note.id);
+      Notes.stopEditing();
+      navigate('notes');
+    }
+    return;
+  }
+  const notesFilter = target('[data-notes-filter]');
+  if (notesFilter) {
+    Notes.setNotesFilter(notesFilter.dataset.notesFilter);
+    render();
+    return;
+  }
+  if (target('[data-notes-export]')) {
+    Notes.downloadNotes();
+    return;
+  }
+  if (target('[data-notes-import]')) {
+    document.querySelector('[data-notes-import-file]')?.click();
+    return;
+  }
+  const graph = target('[data-notes-graph]');
+  if (graph) {
+    const note = Notes.noteAtGraphPoint(graph, e.clientX, e.clientY);
+    if (note) navigate(`notes:${note.id}`);
     return;
   }
 
@@ -708,6 +782,20 @@ app.addEventListener('change', (e) => {
     return;
   }
 
+  const notesFile = e.target.closest('[data-notes-import-file]');
+  if (notesFile) {
+    const picked = notesFile.files?.[0];
+    notesFile.value = '';
+    if (picked) Notes.importNotesFile(picked).then((ok) => ok && render());
+    return;
+  }
+
+  // Поле статуса есть только у задач — смена типа перестраивает форму
+  if (e.target.closest('[data-note-field="type"]')) {
+    render();
+    return;
+  }
+
   const file = e.target.closest('[data-import-file]');
   if (file && file.files?.[0]) {
     doImport(file.files[0], (ok) => {
@@ -717,6 +805,20 @@ app.addEventListener('change', (e) => {
 });
 
 app.addEventListener('input', (e) => {
+  // Поиск и правка заметок обновляют страницу точечно: ре-рендер сбросил бы курсор
+  const notesSearch = e.target.closest('[data-notes-search]');
+  if (notesSearch) {
+    Notes.setNotesQuery(notesSearch.value);
+    refreshNotesChrome();
+    return;
+  }
+  const noteField = e.target.closest('[data-note-field]');
+  if (noteField) {
+    const id = noteField.closest('[data-note-id]')?.dataset.noteId;
+    if (updateNote(id, { [noteField.dataset.noteField]: noteField.value })) refreshNotesChrome();
+    return;
+  }
+
   // Поиск в словаре — без полного ре-рендера, чтобы не терять фокус
   const search = e.target.closest('[data-vocab-search]');
   if (search) {
@@ -819,9 +921,26 @@ app.addEventListener('keydown', (e) => {
   }
 });
 
+// Быстрая заметка на экране «Сегодня»: записал — и поле снова готово к следующей
+app.addEventListener('submit', (e) => {
+  const form = e.target.closest('[data-quick-note]');
+  if (!form) return;
+  e.preventDefault();
+  const title = form.querySelector('input')?.value.trim();
+  if (!title) return;
+  createNote({ title });
+  // Обновляем одну карточку: перерисовка всей страницы мигала бы на каждый Enter
+  form.closest('.home-card--notes').outerHTML = renderNotesCard({ still: true });
+  document.querySelector('[data-quick-note] input')?.focus();
+});
+
 window.addEventListener('hashchange', () => {
-  const fallback = loadState().settings.activeProgram === 'exam' ? 'exam' : 'dashboard';
-  applyRoute(routeTarget(routeFromHash(window.location.hash, fallback)));
+  applyRoute(routeTarget(routeFromHash(window.location.hash)));
+});
+
+window.addEventListener('resize', () => {
+  const graph = document.querySelector('[data-notes-graph]');
+  if (graph) Notes.drawNotesGraph(graph);
 });
 
 applyRoute(routeTarget(route));
@@ -837,10 +956,7 @@ initAutoSync((mergedSomething) => {
     return;
   }
   const footer = document.querySelector('.sidebar-footer');
-  if (footer && autoSyncEnabled()) {
-    const state = loadState();
-    footer.innerHTML = `🔥 ${state.streak} дн. подряд<br />⭐ ${state.xp} XP<br />${syncBadge()}`;
-  }
+  if (footer) footer.innerHTML = sidebarFooter();
 });
 
 /**

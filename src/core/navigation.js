@@ -1,5 +1,7 @@
+import { PORTAL_ROUTES, appForRoute } from './apps.js';
+
 export const NAV = [
-  { id: 'dashboard', icon: '🏠', label: 'Сегодня' },
+  { id: 'dashboard', icon: '🏠', label: 'Обзор' },
   { id: 'roadmap', icon: '🗺️', label: 'Курс' },
   { id: 'review', icon: '🔁', label: 'Практика' },
   { id: 'vocab', icon: '📖', label: 'Словарь' },
@@ -7,7 +9,7 @@ export const NAV = [
 ];
 
 export const EXAM_NAV = [
-  { id: 'exam', icon: '◎', label: 'Сегодня' },
+  { id: 'exam', icon: '◎', label: 'Обзор' },
   { id: 'exam-skills', icon: '◇', label: 'Навыки' },
   { id: 'exam-mocks', icon: '◷', label: 'Пробники' },
   { id: 'exam-errors', icon: '!', label: 'Ошибки' },
@@ -42,10 +44,10 @@ const SECTION_BY_ROUTE = {
   'b2-mock': 'exam-mocks',
   vocab: 'vocab',
   progress: 'progress',
-  settings: 'progress',
 };
 
-const ROUTE_NAMES = new Set(Object.keys(SECTION_BY_ROUTE));
+// Экраны английского и портала. Адреса портала короткие: #/home, #/notes, #/settings
+const ROUTE_NAMES = new Set([...Object.keys(SECTION_BY_ROUTE), ...PORTAL_ROUTES]);
 
 const PUBLIC_ROUTE = {
   dashboard: 'foundation/today',
@@ -95,8 +97,13 @@ export function primarySection(routeName) {
   return SECTION_BY_ROUTE[routeName] || 'dashboard';
 }
 
+/**
+ * Программа английского, к которой относится экран. Экраны портала
+ * программу не меняют: открыв заметки посреди подготовки к экзамену,
+ * человек должен вернуться к экзамену, а не к базе.
+ */
 export function programForRoute(routeName, fallback = 'foundation') {
-  if (routeName === 'settings') return fallback;
+  if (appForRoute(routeName) !== 'english') return fallback;
   return ['exam', 'exam-skills', 'exam-mocks', 'exam-errors', 'exam-readiness'].includes(primarySection(routeName))
     ? 'exam'
     : 'foundation';
@@ -112,8 +119,8 @@ export function parseRoute(target) {
   return { name, param: param || null };
 }
 
-/** Возвращает безопасный маршрут из hash, неизвестные адреса ведут на главную. */
-export function routeFromHash(hash, fallback = 'dashboard') {
+/** Возвращает безопасный маршрут из hash, неизвестные адреса ведут на общий экран «Сегодня». */
+export function routeFromHash(hash, fallback = 'home') {
   const target = String(hash || '').replace(/^#\/?/, '');
   const route = parseRoute(target || fallback);
   route.name = INTERNAL_ROUTE[route.name] || route.name;
