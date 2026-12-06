@@ -1,0 +1,146 @@
+/* «ИИ-офис» внутри «Личного портала». Цвета и шрифты — переменные портала, поэтому работают обе темы. */
+
+/* Кнопки портала задают display сами и иначе перебили бы атрибут hidden */
+.office-root [hidden] { display: none !important; }
+
+.office-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.office-head h1 { margin: 0 0 4px; }
+.office-head .subtitle { margin: 0; }
+.office-engine.on { color: var(--green); }
+.office-engine.off { color: var(--red); }
+
+.office { display: grid; grid-template-columns: minmax(220px, 270px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.office-side { position: sticky; top: 16px; display: flex; max-height: calc(100vh - 32px); flex-direction: column; gap: 8px; overflow-y: auto; }
+.office-subhead { margin: 6px 0 2px; color: var(--text-faint); font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; cursor: default; }
+.office-team summary { cursor: pointer; }
+.office-history, .office-team ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.office-history__item { display: block; padding: 9px 11px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); color: var(--text); font-size: 13px; line-height: 1.35; text-decoration: none; }
+.office-history__item:hover { border-color: var(--accent); }
+.office-history__item.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.office-history__task { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.office-history__item small { display: block; margin-top: 4px; color: var(--text-faint); font-size: 11px; }
+.office-empty { color: var(--text-faint); font-size: 13px; }
+.office-dot { display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--text-faint); vertical-align: middle; }
+.office-dot--running { background: var(--amber); } .office-dot--done { background: var(--green); } .office-dot--error { background: var(--red); }
+
+.office-team li { display: flex; align-items: center; gap: 10px; padding: 2px 0; }
+.office-team b { font-size: 13px; }
+.office-team small { display: block; color: var(--text-dim); font-size: 11.5px; line-height: 1.3; }
+.office-av { display: grid; width: 30px; height: 30px; flex: none; place-items: center; border-radius: 50%; font-size: 15px;
+  background: color-mix(in srgb, var(--c) 22%, var(--bg-elev)); box-shadow: inset 0 0 0 2px var(--c); }
+.office-skills { display: flex; gap: 4px; margin-top: 3px; }
+.office-skills em { padding: 1px 6px; border-radius: 99px; background: var(--bg-elev-2); color: var(--text-dim); font-size: 10.5px; font-style: normal; }
+.office-skills em.off { opacity: .45; text-decoration: line-through; }
+
+.office-pane { min-width: 0; }
+.office-pane > .card + .card { margin-top: 14px; }
+.office-compose h2, .office-setup h2, .office-down h2 { margin: 0 0 14px; font-size: 21px; }
+.office-compose textarea { width: 100%; min-height: 110px; padding: 13px 15px; font: inherit; font-size: 15px; resize: vertical; }
+.office-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin-top: 12px; }
+.office-mode { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); cursor: pointer; font-size: 14px; }
+.office-mode input { margin-top: 3px; accent-color: var(--accent); }
+.office-mode small { display: block; margin-top: 2px; color: var(--text-dim); font-size: 12.5px; line-height: 1.35; }
+.office-mode:has(input:checked) { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.office-opt { display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; font-size: 14px; cursor: pointer; }
+.office-opt input { margin-top: 3px; }
+.office-opt small { display: block; }
+.office-submit { display: flex; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 14px; font-size: 13px; }
+.office-row { display: flex; gap: 10px; }
+.office-row .text-input { flex: 1; min-width: 0; }
+.office-err { color: var(--red); }
+.office-err:empty { display: none; }
+.office-link { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.office-down p { color: var(--text-dim); }
+.office-root code { padding: 1px 6px; border-radius: 6px; background: var(--bg-elev-2); font-family: var(--mono); font-size: .88em; }
+
+.office-phead { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 18px; }
+.office-phead > div:first-child { flex: 1 1 320px; min-width: 0; }
+.office-phead h2 { margin: 4px 0 0; font-size: 23px; line-height: 1.3; overflow-wrap: anywhere; }
+.office-pmeta { color: var(--text-faint); font-size: 12.5px; }
+.office-pmeta span:not([hidden]) + span:not([hidden])::before { content: " · "; }
+.office-pactions { display: flex; flex: none; align-items: center; gap: 10px; }
+.office-badge { padding: 4px 10px; border-radius: 99px; background: var(--bg-elev-2); color: var(--text-dim); font-size: 12.5px; font-weight: 650; }
+.office-badge.running { background: var(--amber-soft); color: var(--amber); }
+.office-badge.done { background: var(--green-soft); color: var(--green); }
+.office-badge.error { background: var(--red-soft); color: var(--red); }
+.office-usage { white-space: nowrap; cursor: help; }
+
+.office-pipeline { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 20px; padding: 0; list-style: none; counter-reset: s; }
+.office-pipeline li { padding: 5px 12px 5px 10px; border-radius: 99px; background: var(--bg-elev-2); color: var(--text-dim); font-size: 12.5px; counter-increment: s; }
+.office-pipeline li::before { content: counter(s) "  "; font-weight: 700; }
+.office-pipeline li.active { background: var(--amber-soft); color: var(--amber); animation: office-pulse 1.4s infinite; }
+.office-pipeline li.done { background: var(--green-soft); color: var(--green); }
+.office-pipeline li.done::before { content: "✓  "; }
+@keyframes office-pulse { 50% { opacity: .55; } }
+
+.office-feed { display: flex; flex-direction: column; gap: 12px; }
+.office-msg { position: relative; padding: 14px 18px; border: 1px solid var(--border); border-left: 4px solid var(--c); border-radius: var(--radius-sm); background: var(--bg-elev); }
+.office-msg.working { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 15%, transparent); }
+.office-mhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.office-tag { color: var(--c); font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
+.office-model { margin-left: auto; font-size: 12px; }
+.office-mhead .office-usage, .office-time { font-size: 12px; }
+.office-hired { padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, var(--c) 14%, var(--bg-elev)); color: var(--c); font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.office-assign { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: var(--bg-elev-2); color: var(--text-dim); font-size: 13.5px; }
+.office-mbody { margin-top: 6px; }
+.office-acts { margin: 10px 0 2px; padding: 6px 12px; border: 1px solid var(--border-soft); border-radius: 8px; background: var(--bg); font-size: 13px; }
+.office-acts summary { color: var(--text-dim); font-weight: 600; cursor: pointer; }
+.office-acts ul { max-height: 220px; margin: 6px 0 2px; padding: 0; overflow: auto; list-style: none; }
+.office-act { display: flex; gap: 8px; padding: 2px 0; color: var(--text-dim); line-height: 1.4; }
+.office-act > span:first-child { flex: none; width: 18px; text-align: center; }
+.office-act a { color: inherit; }
+.office-act code { font-size: 12px; word-break: break-all; }
+.office-act.failed { opacity: .7; }
+.office-msg.collapsed .office-mbody { max-height: 150px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.office-toggle { margin-top: 6px; font-size: 13px; }
+.office-thinking { color: var(--text-dim); font-style: italic; }
+.office-thinking i { animation: office-blink 1.2s infinite; font-style: normal; }
+.office-thinking i:nth-child(2) { animation-delay: .2s; } .office-thinking i:nth-child(3) { animation-delay: .4s; }
+@keyframes office-blink { 50% { opacity: 0; } }
+.office-caret { display: inline-block; width: 8px; height: 16px; background: var(--c); vertical-align: text-bottom; animation: office-blink 1s infinite; }
+.office-perror { margin-top: 14px; }
+
+.office-files { margin-top: 18px; }
+.office-fhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; }
+.office-fhead h3 { margin: 0; font-size: 15px; }
+.office-fhead .faint { font-size: 12px; overflow-wrap: anywhere; }
+.office-files ul { margin: 8px 0 0; padding: 0; columns: 2; list-style: none; }
+.office-files li { padding: 3px 0; font-size: 14px; break-inside: avoid; }
+.office-files a, .office-md a { color: var(--accent); }
+
+.office-result { margin-top: 22px; border: 2px solid var(--accent); }
+.office-rhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border-soft); }
+.office-rhead h2 { margin: 0; font-size: 19px; }
+.office-rhead div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.office-noted { margin: 4px 0 8px; color: var(--green); font-size: 14px; }
+
+/* Markdown ответов */
+.office-md { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
+.office-md h1 { margin: 18px 0 10px; font-size: 24px; }
+.office-md h2 { margin: 20px 0 8px; font-size: 20px; } .office-md h3 { margin: 16px 0 6px; font-size: 16.5px; } .office-md h4 { margin: 14px 0 4px; font-size: 15px; }
+.office-md p { margin: 8px 0; } .office-md ul, .office-md ol { margin: 6px 0; padding-left: 24px; } .office-md li { margin: 3px 0; }
+.office-md hr { margin: 18px 0; border: 0; border-top: 1px solid var(--border-soft); }
+.office-md blockquote { margin: 10px 0; padding: 4px 14px; border-left: 3px solid var(--border); color: var(--text-dim); }
+.office-md pre { padding: 12px 14px; overflow: auto; border-radius: 8px; background: var(--bg-elev-2); font-size: 13px; }
+.office-md pre code { padding: 0; background: none; }
+.office-md .tbl { margin: 10px 0; overflow-x: auto; }
+.office-md table { min-width: 60%; border-collapse: collapse; font-size: 13.5px; }
+.office-md th, .office-md td { padding: 6px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.office-md th { background: var(--bg-elev-2); }
+
+/* Карточка на «Сегодня» */
+.home-card--office .home-card__icon { background: var(--amber-soft); }
+.office-card-text { margin: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* Ленте нужна ширина: на средних экранах проекты и команда уходят под неё */
+@media (max-width: 1180px) {
+  .office { grid-template-columns: 1fr; }
+  .office-side { position: static; max-height: none; order: 2; }
+}
+@media (max-width: 860px) {
+  .office-head { align-items: flex-start; }
+}
+@media (max-width: 520px) {
+  .office-head { flex-direction: column; }
+  .office-files ul { columns: 1; }
+}

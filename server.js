@@ -1,7 +1,10 @@
 // AI Office — веб-сервер. Запуск: npm start, затем откройте http://localhost:3300
+//
+// На этом компьютере сервер открывает весь «Личный портал», а ИИ-офис становится его разделом.
+// Портал берётся из сборки соседней папки english-portal, раздел офиса — из папки portal/.
 
 import http from 'node:http';
-import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, statSync } from 'node:fs';
 import { join, extname, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TEAM } from './team.js';
@@ -24,6 +27,12 @@ const isLocalRequest = ({ headers: { host, origin } }) =>
 const PROJECTS = process.env.AI_OFFICE_PROJECTS ? resolve(process.env.AI_OFFICE_PROJECTS) : join(ROOT, 'projects');
 const ENV_FILE = join(ROOT, '.env');
 mkdirSync(PROJECTS, { recursive: true });
+
+// Сборка портала (npm start собирает её сама) и раздел офиса для него.
+// PORTAL_DIST — другая сборка портала, если она лежит не по соседству.
+const PORTAL_DIST = resolve(process.env.PORTAL_DIST || join(ROOT, '..', 'english-portal', 'dist'));
+const PORTAL_ASSETS = join(PORTAL_DIST, 'assets');
+const SECTION = join(ROOT, 'portal');
 
 // .env → process.env
 function loadEnv() {
@@ -100,8 +109,35 @@ const body = (req) => new Promise((ok) => {
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.csv': 'text/csv', '.txt': 'text/plain', '.md': 'text/markdown', '.py': 'text/plain', '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.webp': 'image/webp',
+  '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2',
 };
-const typeOf = (f) => (TYPES[extname(f).toLowerCase()] || 'application/octet-stream') + '; charset=utf-8';
+const BINARY = /^(image\/(?!svg)|audio\/|font\/|application\/octet-stream)/;
+const typeOf = (f) => {
+  const type = TYPES[extname(f).toLowerCase()] || 'application/octet-stream';
+  return BINARY.test(type) ? type : `${type}; charset=utf-8`;
+};
+
+// Файл из папки dir — и только из неё: «..» и прочие попытки выйти наружу дают 404
+function sendStatic(res, dir, rel) {
+  let name;
+  try { name = decodeURIComponent(rel); } catch { return res.writeHead(404).end('Not found'); }
+  const file = resolve(dir, name);
+  if (!file.startsWith(dir + sep) || !existsSync(file) || !statSync(file).isFile()) return res.writeHead(404).end('Not found');
+  res.writeHead(200, {
+    'Content-Type': typeOf(file),
+    // В именах файлов сборки — хеш содержимого, их можно хранить сколько угодно. Остальное браузер сверяет каждый раз
+    'Cache-Control': file.startsWith(PORTAL_ASSETS + sep) ? 'public, max-age=31536000, immutable' : 'no-cache',
+  });
+  res.end(readFileSync(file));
+}
+
+const PORTAL_MISSING = `<!DOCTYPE html><html lang="ru"><meta charset="utf-8"><title>Портал не собран</title>
+<body style="font:16px/1.6 'Segoe UI',sans-serif;max-width:640px;margin:60px auto;padding:0 20px;color:#202b29;background:#f4f0e8">
+<h1>Портал ещё не собран</h1>
+<p>Сервер ИИ-офиса открывает «Личный портал», но не нашёл его сборку в папке <code>english-portal/dist</code>.</p>
+<p>Запустите офис командой <code>npm start</code> в папке <code>ai-office</code>: она сначала соберёт портал.</p>
+</body></html>`;
 
 http.createServer(async (req, res) => {
   if (!isLocalRequest(req)) return json(res, 403, { error: 'AI Office доступен только с этого компьютера' });
@@ -178,13 +214,16 @@ http.createServer(async (req, res) => {
       req.on('close', () => entry.listeners.delete(send));
       return;
     }
-    // Статика
-    const file = join(ROOT, 'public', p === '/' ? 'index.html' : p.replace(/\.\.+/g, ''));
-    if (existsSync(file) && file.startsWith(join(ROOT, 'public'))) {
-      res.writeHead(200, { 'Content-Type': typeOf(file) });
-      return res.end(readFileSync(file));
+    if (p.startsWith('/api/')) return json(res, 404, { error: 'Нет такого адреса' });
+    // Раздел офиса для портала: extensions.js портал ищет рядом с собой, остальное лежит под /office/
+    if (p === '/extensions.js') return sendStatic(res, SECTION, 'extensions.js');
+    if (p.startsWith('/office/')) return sendStatic(res, SECTION, p.slice('/office/'.length));
+    // Всё остальное — сам портал
+    if (!existsSync(join(PORTAL_DIST, 'index.html'))) {
+      res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(PORTAL_MISSING);
     }
-    res.writeHead(404).end('Not found');
+    return sendStatic(res, PORTAL_DIST, p === '/' ? 'index.html' : p.slice(1));
   } catch (e) {
     console.error(e);
     json(res, 500, { error: e.message });

@@ -4,7 +4,8 @@
   "description": "Компания ИИ-агентов: директор, аналитик, инженер, дизайнер и критик вместе решают вашу задачу",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "npm run portal && node server.js",
+    "portal": "npm --prefix ../english-portal run build",
     "dev": "node --watch server.js"
   },
   "license": "ISC",
