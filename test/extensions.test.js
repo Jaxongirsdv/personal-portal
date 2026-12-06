@@ -22,9 +22,6 @@ const { isBuiltInRoute, routeFromHash, routeHash } = await import('../src/core/n
 const { APPS, appForRoute, appHome, menuApps } = await import('../src/core/apps.js');
 const { renderMainMenu } = await import('../src/core/shell.js');
 const { renderRoute } = await import('../src/core/render-route.js');
-const { resetState } = await import('../src/core/storage.js');
-const { reloadNotes } = await import('../src/core/notes.js');
-const { renderHome } = await import('../src/views/home.js');
 
 const office = (fields = {}) => ({ id: 'office', icon: '🤖', label: 'ИИ-офис', render: () => '<p>офис</p>', ...fields });
 const reserved = { reserved: isBuiltInRoute };
@@ -97,7 +94,7 @@ test('завис сервер — портал не ждёт его дольше
 
 test('встроенные экраны и чужие имена разделу не достаются', () => {
   resetExtensions();
-  for (const id of ['home', 'notes', 'settings', 'english', 'dashboard', 'lesson', 'exam']) {
+  for (const id of ['settings', 'english', 'dashboard', 'lesson', 'exam']) {
     assert.throws(() => registerSection(office({ id }), reserved), /не подключить/, id);
   }
   for (const id of ['Office', 'a', '1office', 'with space', 'x'.repeat(25), '__proto__', '']) {
@@ -111,7 +108,7 @@ test('встроенные экраны и чужие имена разделу 
 
 test('раздел хранится копией: поздние правки исходного объекта ничего не меняют', () => {
   resetExtensions();
-  const source = office({ mount: 'не функция', homeCard: () => '<p>карточка</p>', icon: '', label: '' });
+  const source = office({ mount: 'не функция', icon: '', label: '' });
   registerSection(source, reserved);
   source.render = () => '<p>подмена</p>';
 
@@ -125,7 +122,7 @@ test('раздел хранится копией: поздние правки и
 
 test('адрес раздела работает, пока раздел подключён', () => {
   resetExtensions();
-  assert.equal(routeFromHash('#/office:20261206-ab').name, 'home', 'без раздела адрес ведёт на «Сегодня»');
+  assert.equal(routeFromHash('#/office:20261206-ab').name, 'dashboard', 'без раздела адрес ведёт в английский');
 
   registerSection(office(), reserved);
   assert.deepEqual(routeFromHash('#/office:20261206-ab'), { name: 'office', param: '20261206-ab' });
@@ -163,30 +160,4 @@ test('экран раздела оборачивается контейнеро�
   } finally {
     restore();
   }
-});
-
-test('карточка раздела на «Сегодня»: своя обёртка, сломанная не мешает остальным', () => {
-  store.clear();
-  resetState();
-  reloadNotes();
-
-  resetExtensions();
-  registerSection(office({ homeCard: () => '<article>офис</article>' }), reserved);
-  registerSection(office({ id: 'tasks', label: 'Задачи' }), reserved);
-  let html = renderHome();
-  assert.ok(html.includes('<div class="home-ext" data-ext-card="office"><article>офис</article></div>'));
-  assert.ok(!html.includes('data-ext-card="tasks"'), 'раздел без карточки на «Сегодня» не появляется');
-
-  resetExtensions();
-  registerSection(office({ homeCard: () => { throw new Error('сломана'); } }), reserved);
-  const { errors, restore } = captureErrors();
-  try {
-    html = renderHome();
-    assert.ok(!html.includes('data-ext-card'));
-    assert.ok(html.includes('Английский') || html.includes('data-nav="dashboard"'), 'остальной экран на месте');
-    assert.equal(errors.length, 1);
-  } finally {
-    restore();
-  }
-  resetExtensions();
 });

@@ -208,141 +208,17 @@ test('сведения для настроек не раскрывают ток�
   assert.equal(info.gistId, 'GIST1');
 });
 
-/* ---------- Заметки ---------- */
+/* ---------- Старый файл заметок ---------- */
 
-const Notes = await import('../src/core/notes.js');
-const NOTES_FILE = 'portal-notes.json';
-
-/** Заметки с чистого листа; синхронизация заметок включена или нет. */
-function notesSync(enabled) {
-  store.delete('portal-notes:v1');
-  store.delete('portal-notes-deleted:v1');
-  Notes.reloadNotes();
-  update((s) => {
-    s.settings.syncNotes = enabled;
-  });
-}
-
-function notesFile(notes, deleted = {}) {
-  return JSON.stringify({ format: 'portal-notes', version: 1, notes, deleted });
-}
-
-function gistWithNotes(progress, notesText) {
-  const gist = gistWith(progress);
-  gist.files[NOTES_FILE] = { truncated: false, content: notesText };
-  return gist;
-}
-
-const EMPTY_PROGRESS = { xp: 0, lessons: {}, cards: {}, history: {} };
-const remoteNote = (id, title) => ({ id, title, type: 'note', status: 'todo', tags: [], content: '', created: 1, updated: Date.now() - 1000 });
-
-test('без согласия заметки не уходят в gist и не приходят оттуда', async () => {
+test('файл заметок, оставленный прежней версией портала, в gist не трогается', async () => {
   configured();
-  notesSync(false);
-  Notes.createNote({ title: 'Личное' });
-  const calls = mockFetch((n) =>
-    n === 1
-      ? jsonResponse(gistWithNotes(EMPTY_PROGRESS, notesFile([remoteNote('n_phone', 'С телефона')])))
-      : jsonResponse({ id: 'GIST1' }),
-  );
+  const gist = gistWith({ xp: 0, lessons: {}, cards: {}, history: {} });
+  gist.files['portal-notes.json'] = { truncated: false, content: '{"format":"portal-notes","notes":[]}' };
+  const calls = mockFetch((n) => (n === 1 ? jsonResponse(gist) : jsonResponse({ id: 'GIST1' })));
 
   const result = await sync();
 
   const upload = calls.find((c) => c.method === 'PATCH');
-  assert.deepEqual(Object.keys(upload.body.files), [FILENAME], 'уходит только прогресс');
-  assert.ok(!JSON.stringify(upload.body).includes('Личное'));
-  assert.equal(Notes.getNote('n_phone'), null, 'чужие заметки тоже не подтягиваются');
-  assert.equal(result.notes, null);
-});
-
-test('включённые заметки сливаются и уходят отдельным файлом', async () => {
-  configured();
-  notesSync(true);
-  const mine = Notes.createNote({ title: 'С ноутбука' });
-  const calls = mockFetch((n) =>
-    n === 1
-      ? jsonResponse(gistWithNotes(EMPTY_PROGRESS, notesFile([remoteNote('n_phone', 'С телефона')])))
-      : jsonResponse({ id: 'GIST1' }),
-  );
-
-  const result = await sync();
-
-  assert.ok(Notes.getNote('n_phone'), 'заметка с другого устройства приехала');
-  assert.deepEqual(result.notes, { added: 1, updated: 0, removed: 0, total: 2 });
-
-  const files = calls.find((c) => c.method === 'PATCH').body.files;
-  const sent = JSON.parse(files[NOTES_FILE].content);
-  assert.equal(sent.format, 'portal-notes');
-  assert.deepEqual(sent.notes.map((note) => note.id), [mine.id, 'n_phone'].sort(), 'порядок по id: меньше лишних изменений');
-  assert.ok(!files[NOTES_FILE].content.includes('ghp_ТЕСТ'), 'токен не уходит и с заметками');
-  assert.ok(!files[FILENAME].content.includes('С ноутбука'), 'в файл прогресса заметки не попадают');
-});
-
-test('удаление заметки доезжает до другого устройства', async () => {
-  configured();
-  notesSync(true);
-  mockFetch((n) =>
-    n === 1
-      ? jsonResponse(gistWithNotes(EMPTY_PROGRESS, notesFile([remoteNote('n_old', 'Старая')])))
-      : jsonResponse({ id: 'GIST1' }),
-  );
-  await sync();
-  Notes.deleteNote('n_old');
-
-  const calls = mockFetch((n) =>
-    n === 1
-      ? jsonResponse(gistWithNotes(EMPTY_PROGRESS, notesFile([remoteNote('n_old', 'Старая')])))
-      : jsonResponse({ id: 'GIST1' }),
-  );
-  const result = await sync();
-
-  const sent = JSON.parse(calls.find((c) => c.method === 'PATCH').body.files[NOTES_FILE].content);
-  assert.deepEqual(sent.notes, [], 'удалённая здесь заметка не возвращается');
-  assert.ok(sent.deleted.n_old, 'отметка об удалении уходит на другие устройства');
-  assert.equal(result.notes.total, 0);
-});
-
-test('совпавшие заметки повторно не отправляются', async () => {
-  configured();
-  notesSync(true);
-  Notes.createNote({ title: 'Одна' });
-  let calls = mockFetch((n) => (n === 1 ? jsonResponse(gistWith(EMPTY_PROGRESS)) : jsonResponse({ id: 'GIST1' })));
-  await sync();
-  const uploaded = calls.find((c) => c.method === 'PATCH').body.files[NOTES_FILE].content;
-
-  calls = mockFetch((n) => (n === 1 ? jsonResponse(gistWithNotes(EMPTY_PROGRESS, uploaded)) : jsonResponse({ id: 'GIST1' })));
-  const result = await sync();
-
-  assert.deepEqual(Object.keys(calls.find((c) => c.method === 'PATCH').body.files), [FILENAME]);
-  assert.deepEqual(result.notes, { added: 0, updated: 0, removed: 0, total: 1 });
-});
-
-test('непонятный файл заметок не перезаписывается, а прогресс всё равно синхронизируется', async () => {
-  for (const broken of ['не json', JSON.stringify({ format: 'portal-notes', version: 2, notes: [] })]) {
-    configured();
-    notesSync(true);
-    Notes.createNote({ title: 'Своя' });
-    const calls = mockFetch((n) =>
-      n === 1 ? jsonResponse(gistWithNotes({ ...EMPTY_PROGRESS, xp: 500 }, broken)) : jsonResponse({ id: 'GIST1' }),
-    );
-
-    const result = await sync();
-
-    assert.deepEqual(result.notes, { skipped: true });
-    assert.deepEqual(Object.keys(calls.find((c) => c.method === 'PATCH').body.files), [FILENAME], 'чужой файл цел');
-    assert.equal(loadState().xp, 500, 'прогресс при этом синхронизирован');
-    assert.equal(Notes.allNotes().length, 1, 'свои заметки на месте');
-  }
-});
-
-test('первый запуск с заметками создаёт gist сразу с обоими файлами', async () => {
-  configured({ gistId: '' });
-  notesSync(true);
-  Notes.createNote({ title: 'Первая' });
-  const calls = mockFetch(() => jsonResponse({ id: 'НОВЫЙ_GIST' }));
-
-  const result = await sync();
-
-  assert.deepEqual(Object.keys(calls[0].body.files).sort(), [FILENAME, NOTES_FILE].sort());
-  assert.deepEqual(result.notes, { added: 0, updated: 0, removed: 0, total: 1 });
+  assert.deepEqual(Object.keys(upload.body.files), [FILENAME], 'уходит только прогресс: остальные файлы PATCH не меняет');
+  assert.equal(result.notes, undefined);
 });

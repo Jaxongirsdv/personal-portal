@@ -12,26 +12,26 @@ const buttons = (html, cls) => [...html.matchAll(new RegExp(`<button class="${cl
 const current = (tags) => tags.filter((tag) => tag.includes('aria-current="page"'));
 
 test('главное меню: разделы и настройки, текущий пункт отмечен один', () => {
-  const tags = buttons(renderMainMenu({ activeApp: 'notes', activeProgram: 'foundation' }), 'nav-item');
+  const tags = buttons(renderMainMenu({ activeApp: 'settings', activeProgram: 'foundation' }), 'nav-item');
 
   assert.equal(tags.length, APPS.length + 1);
   assert.ok(tags.at(-1).includes('data-nav="settings"'));
   assert.equal(current(tags).length, 1);
-  assert.ok(current(tags)[0].includes('data-nav="notes"'));
+  assert.ok(current(tags)[0].includes('data-nav="settings"'));
 });
 
 test('английский в меню открывается в последней программе', () => {
-  const nav = (program) => renderMainMenu({ activeApp: 'home', activeProgram: program });
+  const nav = (program) => renderMainMenu({ activeApp: 'settings', activeProgram: program });
   assert.ok(nav('exam').includes('data-nav="exam"'));
   assert.ok(nav('foundation').includes('data-nav="dashboard"'));
 });
 
 test('число карточек к повторению видно у английского из любого раздела', () => {
-  const html = renderMainMenu({ activeApp: 'notes', activeProgram: 'foundation', due: 12 });
-  const english = html.slice(html.indexOf('data-nav="dashboard"'), html.indexOf('data-nav="notes"'));
+  const html = renderMainMenu({ activeApp: 'settings', activeProgram: 'foundation', due: 12 });
+  const english = html.slice(html.indexOf('data-nav="dashboard"'), html.indexOf('data-nav="settings"'));
 
   assert.ok(english.includes('<span class="badge">12</span>'));
-  assert.ok(!renderMainMenu({ activeApp: 'notes', activeProgram: 'foundation' }).includes('class="badge"'));
+  assert.ok(!renderMainMenu({ activeApp: 'settings', activeProgram: 'foundation' }).includes('class="badge"'));
 });
 
 test('меню английского показывает экраны выбранной программы', () => {

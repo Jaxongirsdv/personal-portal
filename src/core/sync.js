@@ -12,30 +12,20 @@
  * Синхронизация двусторонняя: локальное состояние сливается с удалённым
  * (см. merge.js), результат сохраняется здесь и отправляется обратно.
  *
- * Заметки едут тем же обменом, но отдельным файлом и только там, где их
- * включили в настройках (см. notes.js). Старые версии портала пишут лишь
- * файл прогресса, а файл заметок не трогают и стереть его не могут.
+ * Пишется только файл прогресса. Файл заметок portal-notes.json, если его
+ * оставила прежняя версия портала, в gist не трогается.
  */
 
 import { loadState, saveState, update, today } from './storage.js';
 import { mergeState, masteredCount } from './merge.js';
-import { applySyncedNotes, mergeNoteSets, notesSnapshot } from './notes.js';
 
 const API = 'https://api.github.com';
 const FILENAME = 'english-portal-progress.json';
-const NOTES_FILENAME = 'portal-notes.json';
-/** Версия файла заметок. Файл более новой версии этот портал не трогает. */
-const NOTES_VERSION = 1;
 const GIST_DESCRIPTION = 'English Portal — прогресс занятий';
 
 export function isConfigured() {
   const s = loadState().settings;
   return !!(s.githubToken && s.githubToken.trim());
-}
-
-/** Отправлять ли заметки. Решается на каждом устройстве отдельно и по умолчанию выключено. */
-export function notesSyncEnabled() {
-  return loadState().settings.syncNotes === true;
 }
 
 export function saveToken(token) {
@@ -108,59 +98,27 @@ async function fileText(file) {
   return file.truncated ? fetch(file.raw_url).then((r) => r.text()) : file.content;
 }
 
-async function readRemote(gistId, withNotes) {
+async function readRemote(gistId) {
   const gist = await github(`/gists/${gistId}`);
   const progress = gist.files?.[FILENAME];
-  const notes = withNotes ? gist.files?.[NOTES_FILENAME] : null;
-  return {
-    progress: progress ? JSON.parse(await fileText(progress)) : null,
-    notesText: notes ? await fileText(notes) : null,
-  };
+  return progress ? JSON.parse(await fileText(progress)) : null;
 }
 
-/**
- * Файл заметок из gist. Файла ещё нет — заметок там ноль. null — файл
- * испорчен или записан более новой версией портала: такой не сливаем
- * и не перезаписываем, иначе заметки с другого устройства потерялись бы.
- */
-function parseNotesFile(text) {
-  if (text == null) return { notes: [], deleted: {} };
-  try {
-    const data = JSON.parse(text);
-    if (data?.format !== 'portal-notes' || data.version > NOTES_VERSION || !Array.isArray(data.notes)) return null;
-    return data;
-  } catch {
-    return null;
-  }
+/** PATCH меняет только названные файлы: остальные файлы gist остаются как были. */
+function gistFiles(state) {
+  return { [FILENAME]: { content: JSON.stringify(forUpload(state), null, 2) } };
 }
 
-/** Порядок по id: файл меняется только там, где менялись сами заметки. */
-function notesFileText({ notes, deleted }) {
-  const byId = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-  return JSON.stringify({
-    format: 'portal-notes',
-    version: NOTES_VERSION,
-    notes: [...notes].sort((a, b) => byId(a.id, b.id)),
-    deleted: Object.fromEntries(Object.entries(deleted).sort(([a], [b]) => byId(a, b))),
-  }, null, 2);
-}
-
-function gistFiles(state, notesText) {
-  const files = { [FILENAME]: { content: JSON.stringify(forUpload(state), null, 2) } };
-  if (notesText) files[NOTES_FILENAME] = { content: notesText };
-  return files;
-}
-
-async function writeRemote(gistId, state, notesText) {
-  const body = JSON.stringify({ files: gistFiles(state, notesText) });
+async function writeRemote(gistId, state) {
+  const body = JSON.stringify({ files: gistFiles(state) });
   return github(`/gists/${gistId}`, { method: 'PATCH', body });
 }
 
-async function createRemote(state, notesText) {
+async function createRemote(state) {
   const body = JSON.stringify({
     description: GIST_DESCRIPTION,
     public: false,
-    files: gistFiles(state, notesText),
+    files: gistFiles(state),
   });
   return github('/gists', { method: 'POST', body });
 }
@@ -168,13 +126,10 @@ async function createRemote(state, notesText) {
 /**
  * Двусторонняя синхронизация.
  * Возвращает сводку изменений, чтобы было видно, что именно приехало.
- * notes — что случилось с заметками: null, если они выключены,
- * { skipped: true }, если файл заметок в gist прочитать нельзя.
  */
 export async function sync() {
   const local = loadState();
   let gistId = local.settings.gistId;
-  const withNotes = notesSyncEnabled();
 
   const before = {
     lessons: Object.keys(local.lessons).length,
@@ -184,41 +139,23 @@ export async function sync() {
 
   // Первый запуск — заводим хранилище
   if (!gistId) {
-    const snapshot = withNotes ? notesSnapshot() : null;
-    const created = await createRemote(local, snapshot && notesFileText(snapshot));
+    const created = await createRemote(local);
     update((s) => {
       s.settings.gistId = created.id;
       s.settings.lastSyncAt = new Date().toISOString();
     });
-    const notes = snapshot && { added: 0, updated: 0, removed: 0, total: snapshot.notes.length };
-    return { created: true, gistId: created.id, before, after: before, notes };
+    return { created: true, gistId: created.id, before, after: before };
   }
 
-  const remote = await readRemote(gistId, withNotes);
-  const merged = mergeState(local, remote.progress, today());
+  const remote = await readRemote(gistId);
+  const merged = mergeState(local, remote, today());
 
   // Сохраняем слитое состояние локально, сохранив настройки устройства
   const state = loadState();
   Object.assign(state, merged);
   saveState();
 
-  let notes = null;
-  let notesText = null;
-  if (withNotes) {
-    const remoteNotes = parseNotesFile(remote.notesText);
-    if (remoteNotes) {
-      const result = mergeNoteSets(notesSnapshot(), remoteNotes);
-      applySyncedNotes(result);
-      const text = notesFileText(result);
-      // Совпало с тем, что уже в gist, — не отправляем лишний раз
-      if (text !== remote.notesText) notesText = text;
-      notes = { added: result.added, updated: result.updated, removed: result.removed, total: result.notes.length };
-    } else {
-      notes = { skipped: true };
-    }
-  }
-
-  await writeRemote(gistId, merged, notesText);
+  await writeRemote(gistId, merged);
   update((s) => {
     s.settings.lastSyncAt = new Date().toISOString();
   });
@@ -232,7 +169,6 @@ export async function sync() {
       cards: Object.keys(merged.cards).length,
       mastered: masteredCount(merged),
     },
-    notes,
   };
 }
 

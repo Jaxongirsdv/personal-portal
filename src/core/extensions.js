@@ -30,8 +30,7 @@ export function isLocalHost(hostname) {
  * - id, icon, label — пункт меню и адрес #/<id>;
  * - render(param) — разметка экрана строкой;
  * - mount(root, param) — оживить экран после отрисовки, root — его контейнер;
- * - unmount() — портал уходит с раздела;
- * - homeCard() — карточка на «Сегодня», mountHomeCard(el) — оживить её.
+ * - unmount() — портал уходит с раздела.
  */
 export function registerSection(section, { reserved = () => false } = {}) {
   const id = String(section?.id ?? '');
@@ -49,8 +48,6 @@ export function registerSection(section, { reserved = () => false } = {}) {
     render: section.render,
     mount: optional('mount'),
     unmount: optional('unmount'),
-    homeCard: optional('homeCard'),
-    mountHomeCard: optional('mountHomeCard'),
   }));
 }
 

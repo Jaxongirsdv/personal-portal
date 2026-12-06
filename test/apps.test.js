@@ -11,13 +11,11 @@ import assert from 'node:assert/strict';
 import { APPS, PORTAL_ROUTES, SETTINGS, appById, appForRoute, appHome } from '../src/core/apps.js';
 import { EXAM_NAV, NAV, programForRoute, routeFromHash, routeHash } from '../src/core/navigation.js';
 
-test('в меню только работающие разделы, «Сегодня» — первым', () => {
+test('в меню только работающие разделы: встроенный — один английский', () => {
   const ids = APPS.map((app) => app.id);
 
-  assert.equal(new Set(ids).size, ids.length);
-  assert.deepEqual(ids, ['home', 'english', 'notes']);
-  assert.ok(!ids.includes('tasks') && !ids.includes('office'));
-  assert.deepEqual(PORTAL_ROUTES, ['home', 'notes', 'settings']);
+  assert.deepEqual(ids, ['english']);
+  assert.deepEqual(PORTAL_ROUTES, ['settings']);
 });
 
 test('все экраны английского остаются в английском', () => {
@@ -33,15 +31,16 @@ test('у экранов портала короткие адреса, стары
     assert.equal(routeHash(id), `#/${id}`);
     assert.deepEqual(routeFromHash(`#/${id}`), { name: id, param: null });
   }
-  assert.deepEqual(routeFromHash('#/notes:n_abc12'), { name: 'notes', param: 'n_abc12' });
   assert.deepEqual(routeFromHash('#/foundation/today'), { name: 'dashboard', param: null });
   assert.deepEqual(routeFromHash('#/foundation/lesson:a1-u2-l3'), { name: 'lesson', param: 'a1-u2-l3' });
   assert.deepEqual(routeFromHash('#/exam/today'), { name: 'exam', param: null });
 });
 
-test('убранные из меню разделы ведут на «Сегодня», а не на пустой экран', () => {
-  assert.deepEqual(routeFromHash('#/tasks'), { name: 'home', param: null });
-  assert.deepEqual(routeFromHash('#/office'), { name: 'home', param: null });
+test('убранные разделы и старые закладки на них ведут в английский, а не на пустой экран', () => {
+  for (const hash of ['#/home', '#/notes', '#/notes:n_abc12', '#/tasks', '#/office']) {
+    assert.deepEqual(routeFromHash(hash), { name: 'dashboard', param: null }, hash);
+    assert.deepEqual(routeFromHash(hash, 'exam'), { name: 'exam', param: null }, hash);
+  }
 });
 
 test('экраны портала не переключают программу английского', () => {
@@ -58,9 +57,8 @@ test('пункт английского возвращает в последню
   assert.equal(appHome('english', 'exam'), 'exam');
   assert.equal(appHome('english', 'foundation'), 'dashboard');
   assert.equal(appHome('english'), 'dashboard');
-  assert.equal(appHome('notes', 'exam'), 'notes');
-  assert.equal(appHome('settings'), 'settings');
-  assert.equal(appHome('nonexistent'), 'home');
+  assert.equal(appHome('settings', 'exam'), 'settings');
+  assert.equal(appHome('nonexistent', 'exam'), 'exam');
   assert.equal(appById('settings'), SETTINGS);
-  assert.equal(appById('nonexistent').id, 'home');
+  assert.equal(appById('nonexistent').id, 'english');
 });

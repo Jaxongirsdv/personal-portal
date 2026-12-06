@@ -17,13 +17,9 @@ import { renderExam, renderExamErrors, renderExamMocks, renderExamReadiness, ren
 import { renderB2Objective } from '../views/b2-objective.js';
 import { renderB2Writing } from '../views/b2-writing.js';
 import { renderFullMock } from '../views/b2-full-mock.js';
-import { renderHome } from '../views/home.js';
-import { renderNotes } from '../views/notes.js';
 import { extensionSection } from './extensions.js';
 
 const SCREEN_RENDERERS = {
-  home: () => renderHome(),
-  notes: (route) => renderNotes(route.param),
   dashboard: () => renderDashboard(),
   exam: () => renderExam(),
   'exam-skills': () => renderExamSkills(),

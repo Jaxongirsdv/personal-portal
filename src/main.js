@@ -21,11 +21,8 @@ import { renderRoute } from './core/render-route.js';
 import { extensionSection, loadExtensions, registerSection } from './core/extensions.js';
 import { registerAiProvider } from './core/ai.js';
 import { englishSummary } from './core/english-summary.js';
-import { appById, appForRoute } from './core/apps.js';
+import { appById, appForRoute, appHome } from './core/apps.js';
 import { renderEnglishNav, renderMainMenu } from './core/shell.js';
-import { createNote, deleteNote, findNoteByTitle, getNote, noteTitle, updateNote } from './core/notes.js';
-import * as Notes from './views/notes.js';
-import { renderNotesCard } from './views/home.js';
 import {
   handleSettingChange,
   doExport,
@@ -56,8 +53,15 @@ import { isLessonUnlocked } from './core/curriculum-progress.js';
 
 const app = document.getElementById('app');
 
-// Без адреса портал открывается общим экраном «Сегодня»
-let route = routeFromHash(window.location.hash);
+/**
+ * Маршрут из адреса. Без адреса и по неизвестному адресу портал открывает
+ * английский — в той программе, в которой человек занимался последним.
+ */
+function routeFromLocation() {
+  return routeFromHash(window.location.hash, appHome('english', loadState().settings.activeProgram));
+}
+
+let route = routeFromLocation();
 
 function applyRoute(target) {
   let { name, param } = parseRoute(target);
@@ -111,8 +115,6 @@ function applyRoute(target) {
   if (name !== 'b2-speaking') B2Speaking.exitB2Speaking();
   if (name !== 'b2-mock') exitB2Mock();
   if (name !== 'milestone') Milestone.exitMilestone();
-  // Правка заметки заканчивается, как только уходим с неё
-  if (name !== 'notes' || param !== Notes.editingNoteId()) Notes.stopEditing();
 
   if (name === 'lesson' && param) Lesson.startLesson(param);
   if (name === 'review') Review.openReview();
@@ -205,15 +207,6 @@ function render() {
   // Карточка воспроизведения без ввода не работает, поэтому поле забирает
   // фокус само — иначе на каждом слове пришлось бы сначала целиться в него.
   document.querySelector('[data-prod-input]')?.focus();
-  // Новая заметка: курсор в заголовке, текст «Новая заметка» выделен под замену
-  const autofocus = document.querySelector('[data-autofocus]');
-  if (autofocus) {
-    autofocus.focus();
-    autofocus.select();
-  }
-  // Граф рисуется на готовом холсте: ему нужен настоящий размер
-  const graph = document.querySelector('[data-notes-graph]');
-  if (graph) Notes.drawNotesGraph(graph);
   mountExtensions();
 }
 
@@ -226,29 +219,10 @@ function safely(action) {
   }
 }
 
-/** Разделы с этого компьютера оживляют свой экран и свою карточку на «Сегодня» сами. */
+/** Разделы с этого компьютера оживляют свой экран сами. */
 function mountExtensions() {
   const root = app.querySelector('[data-ext-root]');
   if (root) safely(() => extensionSection(root.dataset.extRoot)?.mount?.(root, route.param));
-  app.querySelectorAll('[data-ext-card]').forEach((card) => {
-    safely(() => extensionSection(card.dataset.extCard)?.mountHomeCard?.(card));
-  });
-}
-
-/** После правки заметки обновляем список и сводку, не трогая поля ввода. */
-function refreshNotesChrome() {
-  const list = document.querySelector('[data-notes-list]');
-  if (list) list.innerHTML = Notes.renderNoteList(document.querySelector('.notes-pane [data-note-id]')?.dataset.noteId);
-  const stats = document.querySelector('[data-notes-stats]');
-  if (stats) stats.textContent = Notes.statsLine();
-  const saved = document.querySelector('[data-note-saved]');
-  if (saved) saved.textContent = Notes.saveStatusText();
-}
-
-/** Открыть заметку на правку — новую или по ссылке [[…]] на несуществующую. */
-function editNote(note, options) {
-  Notes.startEditing(note.id, options);
-  navigate(`notes:${note.id}`);
 }
 
 /* ---------- Делегированные обработчики ---------- */
@@ -292,66 +266,6 @@ app.addEventListener('click', (e) => {
   const nav = target('[data-nav]');
   if (nav) {
     navigate(nav.dataset.nav);
-    return;
-  }
-
-  // Заметки
-  if (target('[data-note-new]')) {
-    editNote(createNote(), { fresh: true });
-    return;
-  }
-  const noteLink = target('[data-note-link]');
-  if (noteLink) {
-    // Ссылка на заметку, которой ещё нет, создаёт её — так связи и пишутся
-    const title = noteLink.dataset.noteLink;
-    const existing = findNoteByTitle(title);
-    if (existing) navigate(`notes:${existing.id}`);
-    else editNote(createNote({ title }));
-    return;
-  }
-  const openNoteId = target('[data-note-id]')?.dataset.noteId;
-  if (target('[data-note-edit]')) {
-    const note = getNote(openNoteId);
-    if (note) editNote(note);
-    return;
-  }
-  if (target('[data-note-done]')) {
-    Notes.stopEditing();
-    render();
-    return;
-  }
-  const noteStatus = target('[data-note-status]');
-  if (noteStatus && openNoteId) {
-    if (updateNote(openNoteId, { status: noteStatus.dataset.noteStatus })) render();
-    return;
-  }
-  if (target('[data-note-delete]') && openNoteId) {
-    const note = getNote(openNoteId);
-    if (note && confirm(`Удалить заметку «${noteTitle(note)}»? Вернуть её будет нельзя.`)) {
-      deleteNote(note.id);
-      Notes.stopEditing();
-      navigate('notes');
-    }
-    return;
-  }
-  const notesFilter = target('[data-notes-filter]');
-  if (notesFilter) {
-    Notes.setNotesFilter(notesFilter.dataset.notesFilter);
-    render();
-    return;
-  }
-  if (target('[data-notes-export]')) {
-    Notes.downloadNotes();
-    return;
-  }
-  if (target('[data-notes-import]')) {
-    document.querySelector('[data-notes-import-file]')?.click();
-    return;
-  }
-  const graph = target('[data-notes-graph]');
-  if (graph) {
-    const note = Notes.noteAtGraphPoint(graph, e.clientX, e.clientY);
-    if (note) navigate(`notes:${note.id}`);
     return;
   }
 
@@ -810,20 +724,6 @@ app.addEventListener('change', (e) => {
     return;
   }
 
-  const notesFile = e.target.closest('[data-notes-import-file]');
-  if (notesFile) {
-    const picked = notesFile.files?.[0];
-    notesFile.value = '';
-    if (picked) Notes.importNotesFile(picked).then((ok) => ok && render());
-    return;
-  }
-
-  // Поле статуса есть только у задач — смена типа перестраивает форму
-  if (e.target.closest('[data-note-field="type"]')) {
-    render();
-    return;
-  }
-
   const file = e.target.closest('[data-import-file]');
   if (file && file.files?.[0]) {
     doImport(file.files[0], (ok) => {
@@ -833,20 +733,6 @@ app.addEventListener('change', (e) => {
 });
 
 app.addEventListener('input', (e) => {
-  // Поиск и правка заметок обновляют страницу точечно: ре-рендер сбросил бы курсор
-  const notesSearch = e.target.closest('[data-notes-search]');
-  if (notesSearch) {
-    Notes.setNotesQuery(notesSearch.value);
-    refreshNotesChrome();
-    return;
-  }
-  const noteField = e.target.closest('[data-note-field]');
-  if (noteField) {
-    const id = noteField.closest('[data-note-id]')?.dataset.noteId;
-    if (updateNote(id, { [noteField.dataset.noteField]: noteField.value })) refreshNotesChrome();
-    return;
-  }
-
   // Поиск в словаре — без полного ре-рендера, чтобы не терять фокус
   const search = e.target.closest('[data-vocab-search]');
   if (search) {
@@ -949,26 +835,8 @@ app.addEventListener('keydown', (e) => {
   }
 });
 
-// Быстрая заметка на экране «Сегодня»: записал — и поле снова готово к следующей
-app.addEventListener('submit', (e) => {
-  const form = e.target.closest('[data-quick-note]');
-  if (!form) return;
-  e.preventDefault();
-  const title = form.querySelector('input')?.value.trim();
-  if (!title) return;
-  createNote({ title });
-  // Обновляем одну карточку: перерисовка всей страницы мигала бы на каждый Enter
-  form.closest('.home-card--notes').outerHTML = renderNotesCard({ still: true });
-  document.querySelector('[data-quick-note] input')?.focus();
-});
-
 window.addEventListener('hashchange', () => {
-  applyRoute(routeTarget(routeFromHash(window.location.hash)));
-});
-
-window.addEventListener('resize', () => {
-  const graph = document.querySelector('[data-notes-graph]');
-  if (graph) Notes.drawNotesGraph(graph);
+  applyRoute(routeTarget(routeFromLocation()));
 });
 
 /**
@@ -983,16 +851,11 @@ const portalApi = Object.freeze({
   englishSummary: () => englishSummary(),
   navigate: (target) => navigate(String(target)),
   routeHash: (target) => routeHash(String(target)),
-  createNote: (fields) => ({ ...createNote(fields) }),
-  getNote: (id) => {
-    const note = getNote(id);
-    return note ? { ...note, tags: [...note.tags] } : null;
-  },
   esc,
 });
 
 function start() {
-  route = routeFromHash(window.location.hash);
+  route = routeFromLocation();
   applyRoute(routeTarget(route));
 
   /**
@@ -1002,7 +865,7 @@ function start() {
    */
   initAutoSync((mergedSomething) => {
     if (mergedSomething) {
-      renderKeepingNoteFocus();
+      render();
       return;
     }
     const footer = document.querySelector('.sidebar-footer');
@@ -1010,25 +873,8 @@ function start() {
   });
 }
 
-/**
- * Перерисовка, после которой курсор остаётся там же в поле заметки:
- * с другого устройства могли приехать заметки, пока эту редактируют.
- */
-function renderKeepingNoteFocus() {
-  const field = document.activeElement?.closest?.('[data-note-field]');
-  const name = field?.dataset.noteField;
-  const selFrom = field?.selectionStart;
-  const selTo = field?.selectionEnd;
-  render();
-  if (!name) return;
-  const fresh = document.querySelector(`[data-note-field="${name}"]`);
-  if (!fresh) return;
-  fresh.focus();
-  if (typeof selFrom === 'number') fresh.setSelectionRange(selFrom, selTo);
-}
-
 // ИИ-офис подключается до первой отрисовки: иначе закладка на его раздел
-// открывала бы «Сегодня». Его код — отдельный кусок сборки: на GitHub Pages
+// открывала бы английский. Его код — отдельный кусок сборки: на GitHub Pages
 // и на телефоне он даже не загружается.
 loadExtensions({
   hostname: window.location.hostname,

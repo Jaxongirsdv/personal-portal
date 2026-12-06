@@ -47,7 +47,7 @@ const SECTION_BY_ROUTE = {
   progress: 'progress',
 };
 
-// Экраны английского и портала. Адреса портала короткие: #/home, #/notes, #/settings
+// Экраны английского и портала. Адрес настроек короткий: #/settings
 const ROUTE_NAMES = new Set([...Object.keys(SECTION_BY_ROUTE), ...PORTAL_ROUTES]);
 
 /**
@@ -110,7 +110,7 @@ export function primarySection(routeName) {
 
 /**
  * Программа английского, к которой относится экран. Экраны портала
- * программу не меняют: открыв заметки посреди подготовки к экзамену,
+ * программу не меняют: открыв настройки посреди подготовки к экзамену,
  * человек должен вернуться к экзамену, а не к базе.
  */
 export function programForRoute(routeName, fallback = 'foundation') {
@@ -130,8 +130,11 @@ export function parseRoute(target) {
   return { name, param: param || null };
 }
 
-/** Возвращает безопасный маршрут из hash, неизвестные адреса ведут на общий экран «Сегодня». */
-export function routeFromHash(hash, fallback = 'home') {
+/**
+ * Возвращает безопасный маршрут из hash. Неизвестные адреса — и старые
+ * #/home и #/notes убранных разделов — ведут на обзор английского.
+ */
+export function routeFromHash(hash, fallback = 'dashboard') {
   const target = String(hash || '').replace(/^#\/?/, '');
   const route = parseRoute(target || fallback);
   route.name = INTERNAL_ROUTE[route.name] || route.name;

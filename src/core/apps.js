@@ -4,8 +4,9 @@
  * Раздел попадает сюда, только когда он уже работает: пустой экран
  * «скоро будет» в меню только мешает.
  *
- * «Сегодня» — общий экран, который собирает главное из всех разделов.
- * Настройки к разделам не относятся и стоят в меню отдельно.
+ * Главный экран портала — английский: без адреса и по неизвестному
+ * адресу открывается его обзор. Настройки к разделам не относятся
+ * и стоят в меню отдельно.
  *
  * Разделы с этого компьютера (например, ИИ-офис) добавляются в меню
  * после встроенных — только там, где они работают. См. extensions.js.
@@ -15,16 +16,12 @@
  */
 import { extensionSection, extensionSections } from './extensions.js';
 
-export const APPS = [
-  { id: 'home', icon: '☀️', label: 'Сегодня' },
-  { id: 'english', icon: '🎓', label: 'Английский' },
-  { id: 'notes', icon: '🧠', label: 'Заметки' },
-];
+export const APPS = [{ id: 'english', icon: '🎓', label: 'Английский' }];
 
 export const SETTINGS = { id: 'settings', icon: '⚙️', label: 'Настройки' };
 
 /** Экраны портала. Остальные адреса принадлежат английскому. */
-export const PORTAL_ROUTES = ['home', 'notes', 'settings'];
+export const PORTAL_ROUTES = ['settings'];
 
 /** Пункты главного меню: встроенные разделы и разделы с этого компьютера. */
 export function menuApps() {
@@ -45,6 +42,7 @@ export function appById(id) {
  * в которой человек занимался последним.
  */
 export function appHome(appId, activeProgram = 'foundation') {
-  if (appId === 'english') return activeProgram === 'exam' ? 'exam' : 'dashboard';
-  return appById(appId).id;
+  const { id } = appById(appId);
+  if (id === 'english') return activeProgram === 'exam' ? 'exam' : 'dashboard';
+  return id;
 }

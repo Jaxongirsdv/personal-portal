@@ -4,20 +4,16 @@
 // в неё идёт поток событий с сервера. Поэтому весь раздел — один постоянный элемент.
 // Портал при отрисовке только отводит ему место (mount), и поток, лента и набранный
 // текст переживают перерисовку.
-//
-// На «Сегодня» раздел показывает последние проекты, а итог работы одной кнопкой
-// сохраняется в заметки портала.
 import { md } from './md.js';
 
-let portal = null; // что даёт портал: navigate, routeHash, createNote, getNote
+let portal = null; // что даёт портал: navigate, routeHash, englishSummary, esc
 let root = null; // постоянный элемент раздела
 let TEAM = {};
 let CAPS = {};
-let projects = []; // список проектов: колонка слева и карточка на «Сегодня»
+let projects = []; // список проектов: колонка слева
 let reachable = true; // отвечает ли сервер: он может остановиться, пока портал открыт
 let current = null; // { id, es, msgs: Map, project, result }
 let routeParam = null; // проект из адреса: после «Проверить снова» открывается он же
-let cardTimer = 0;
 
 const $ = (name) => root.querySelector(`[data-o="${name}"]`);
 const SHARE_ENGLISH_KEY = 'aiOffice.shareEnglish';
@@ -182,13 +178,11 @@ const MARKUP = `
           <div class="office-rhead">
             <h2>Итоговый результат</h2>
             <div>
-              <button class="btn" data-o="noteBtn" title="Сохранить итог в раздел «Заметки»">В заметки</button>
               <button class="btn btn-ghost" data-o="copyBtn">Копировать</button>
               <button class="btn btn-ghost" data-o="dlFullBtn" title="Итог и полные отчёты сотрудников и критика">Скачать с приложениями</button>
               <button class="btn btn-primary" data-o="dlBtn">Скачать итог .md</button>
             </div>
           </div>
-          <p class="office-noted" data-o="noted" hidden></p>
           <article class="office-md" data-o="resultBody"></article>
         </div>
       </section>
@@ -223,8 +217,6 @@ export async function createOfficeSection(portalApi) {
       current?.es?.close();
       current = null;
     },
-    homeCard: () => cardHtml(),
-    mountHomeCard,
   };
 }
 
@@ -332,7 +324,6 @@ function build() {
   });
   $('dlBtn').addEventListener('click', () => download(current.result || '', ''));
   $('dlFullBtn').addEventListener('click', () => download(fullDocument(), ' (с приложениями)'));
-  $('noteBtn').addEventListener('click', saveToNotes);
 }
 
 function renderTeam() {
@@ -619,7 +610,6 @@ function showResult(text) {
   $('dlFullBtn').hidden = current.project?.mode === 'quick';
   const finalMsg = [...current.msgs.values()].find((m) => m.data.kind === 'final');
   finalMsg?.el.remove();
-  showNoted();
 }
 
 // Итог + полные отчёты сотрудников и критика как приложения
@@ -637,90 +627,3 @@ function download(text, suffix) {
   a.click();
 }
 
-// ---------- Итог в заметки ----------
-
-// Какой проект в какую заметку уже сохранён: повторное нажатие не плодит копии
-const NOTED_KEY = 'aiOffice.notes';
-function notedMap() {
-  try { return JSON.parse(localStorage.getItem(NOTED_KEY) || '{}') || {}; } catch { return {}; }
-}
-function notedId(projectId) {
-  const id = notedMap()[projectId];
-  return id && portal.getNote(id) ? id : null;
-}
-
-function showNoted() {
-  const id = current && notedId(current.id);
-  $('noted').hidden = !id;
-  $('noteBtn').hidden = !!id;
-  if (id) {
-    $('noted').innerHTML = `✓ Итог сохранён в заметки. <button class="office-link" data-nav="notes:${esc(id)}">Открыть заметку</button>`;
-  }
-}
-
-function saveToNotes() {
-  if (!current?.result || notedId(current.id)) return showNoted();
-  const task = current.project?.task || 'Итог ИИ-офиса';
-  const firstLine = task.split('\n')[0].trim();
-  const title = firstLine.length > 90 ? `${firstLine.slice(0, 89).trimEnd()}…` : firstLine;
-  const date = new Date(current.project?.createdAt || Date.now()).toLocaleDateString('ru-RU');
-  const note = portal.createNote({
-    title,
-    tags: ['ии-офис'],
-    content: `${current.result}\n\n---\n\nИтог ИИ-офиса от ${date}. Задача: ${task}`,
-  });
-  try {
-    localStorage.setItem(NOTED_KEY, JSON.stringify({ ...notedMap(), [current.id]: note.id }));
-  } catch { /* не запомнили — кнопка просто останется */ }
-  showNoted();
-}
-
-// ---------- Карточка на «Сегодня» ----------
-
-function cardRow(p) {
-  const status = p.status === 'running' ? 'в работе' : p.status === 'error' ? 'ошибка' : when(p.createdAt);
-  return `<li><button class="home-list__item" data-nav="office:${esc(p.id)}">
-      <span>${MODE_ICON[p.mode] || ''}${esc(p.task)}</span><small>${esc(status)}</small>
-    </button></li>`;
-}
-
-function cardHtml({ still = false } = {}) {
-  const running = projects.filter((p) => p.status === 'running');
-  let title = 'Поставьте задачу команде';
-  let text = 'Директор разберёт задачу, специалисты найдут данные и посчитают, критик проверит.';
-  if (!reachable) {
-    title = 'Сервер не запущен';
-    text = 'Запустите его в папке портала командой <code>npm start</code>.';
-  } else if (running.length) {
-    title = running.length === 1 ? 'Команда работает' : `В работе ${running.length} ${plural(running.length, ['задача', 'задачи', 'задач'])}`;
-    text = esc(running[0].task);
-  } else if (projects.length) {
-    title = `${projects.length} ${plural(projects.length, ['проект', 'проекта', 'проектов'])}`;
-  }
-  const recent = reachable ? projects.slice(0, 3) : [];
-  return `<section class="home-card home-card--office card${still ? ' card--still' : ''}">
-      <div class="home-card__head">
-        <span class="home-card__icon" aria-hidden="true">🤖</span>
-        <div><div class="dashboard-kicker">ИИ-ОФИС</div><h2>${esc(title)}</h2></div>
-      </div>
-      <p class="faint office-card-text">${text}</p>
-      ${recent.length ? `<h3 class="home-card__subhead">Последние проекты</h3>
-        <ul class="home-list">${recent.map(cardRow).join('')}</ul>` : ''}
-      <div class="home-card__actions">
-        <button class="btn ${reachable ? 'btn-primary' : 'btn-ghost'}" data-nav="office">${reachable ? 'Новая задача' : 'Открыть ИИ-офис'}</button>
-      </div>
-    </section>`;
-}
-
-const cardKey = () => JSON.stringify([reachable, projects.length, projects.slice(0, 3)]);
-
-/** Карточка обновляется на месте; пока команда работает — раз в 10 секунд. */
-function mountHomeCard(el) {
-  clearTimeout(cardTimer);
-  const before = cardKey();
-  (reachable ? loadProjects() : connect().then((ok) => ok && loadProjects())).then(() => {
-    if (!el.isConnected) return;
-    if (cardKey() !== before) el.innerHTML = cardHtml({ still: true });
-    if (projects.some((p) => p.status === 'running')) cardTimer = setTimeout(() => mountHomeCard(el), 10_000);
-  });
-}

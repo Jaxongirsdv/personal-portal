@@ -73,9 +73,10 @@ test('hash сохраняет маршрут и параметр урока', ()
   assert.deepEqual(routeFromHash('#/lesson:a1-u2-l3'), { name: 'lesson', param: 'a1-u2-l3' });
 });
 
-test('пустой или неизвестный hash открывает общий экран «Сегодня»', () => {
-  assert.deepEqual(routeFromHash(''), { name: 'home', param: null });
-  assert.deepEqual(routeFromHash('#/unknown'), { name: 'home', param: null });
+test('пустой или неизвестный hash открывает обзор английского', () => {
+  assert.deepEqual(routeFromHash(''), { name: 'dashboard', param: null });
+  assert.deepEqual(routeFromHash('#/unknown'), { name: 'dashboard', param: null });
+  assert.deepEqual(routeFromHash('', 'exam'), { name: 'exam', param: null }, 'в программе экзамена — его обзор');
 });
 
 test('экзаменационный центр имеет отдельный маршрут', () => {

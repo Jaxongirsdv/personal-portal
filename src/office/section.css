@@ -116,7 +116,6 @@
 .office-rhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border-soft); }
 .office-rhead h2 { margin: 0; font-size: 19px; }
 .office-rhead div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.office-noted { margin: 4px 0 8px; color: var(--green); font-size: 14px; }
 
 /* Markdown ответов */
 .office-md { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
@@ -131,10 +130,6 @@
 .office-md table { min-width: 60%; border-collapse: collapse; font-size: 13.5px; }
 .office-md th, .office-md td { padding: 6px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
 .office-md th { background: var(--bg-elev-2); }
-
-/* Карточка на «Сегодня» */
-.home-card--office .home-card__icon { background: var(--amber-soft); }
-.office-card-text { margin: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Ленте нужна ширина: на средних экранах проекты и команда уходят под неё */
 @media (max-width: 1180px) {
