@@ -1,0 +1,182 @@
+// AI Office — веб-сервер. Запуск: npm start, затем откройте http://localhost:3300
+
+import http from 'node:http';
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from 'node:fs';
+import { join, extname, dirname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { TEAM } from './team.js';
+import { runProject, MODES } from './office.js';
+import { engineName, engineCaps, resetClient, resetCliCheck } from './engine.js';
+import { listFiles } from './files.js';
+
+const ROOT = dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT) || 3300;
+// <id>.json — проект, <id>/ — его файлы. AI_OFFICE_PROJECTS — другая папка (например, для тестового режима)
+const PROJECTS = process.env.AI_OFFICE_PROJECTS ? resolve(process.env.AI_OFFICE_PROJECTS) : join(ROOT, 'projects');
+const ENV_FILE = join(ROOT, '.env');
+mkdirSync(PROJECTS, { recursive: true });
+
+// .env → process.env
+function loadEnv() {
+  if (!existsSync(ENV_FILE)) return;
+  for (const line of readFileSync(ENV_FILE, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+  }
+}
+loadEnv();
+
+const live = new Map(); // id → { project, listeners:Set, events:[], abort }
+
+const projectDir = (id) => join(PROJECTS, id);
+const save = (p) => writeFileSync(join(PROJECTS, `${p.id}.json`), JSON.stringify(p, null, 2), 'utf8');
+const load = (id) => {
+  const f = join(PROJECTS, `${id}.json`);
+  return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null;
+};
+const projectIds = () => readdirSync(PROJECTS).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
+
+// Проекты, которые «работали» в момент остановки сервера, уже не продолжатся
+for (const id of projectIds()) {
+  const p = load(id);
+  if (p?.status === 'running') {
+    p.status = 'error';
+    p.error = 'Работа прервана: сервер был остановлен.';
+    save(p);
+  }
+}
+
+function startProject(task, allowCode, mode) {
+  const id = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
+  const project = { id, task, mode, allowCode, createdAt: Date.now(), status: 'running', messages: [], result: null };
+  const workdir = projectDir(id);
+  mkdirSync(workdir, { recursive: true });
+  const entry = { project, listeners: new Set(), events: [], abort: new AbortController() };
+  live.set(id, entry);
+  const emit = (ev) => {
+    entry.events.push(ev);
+    for (const l of entry.listeners) l(ev);
+    if (ev.type === 'end') save(project);
+  };
+  save(project);
+  runProject(project, emit, entry.abort.signal, { workdir })
+    .then(() => { project.status = 'done'; })
+    .catch((e) => {
+      project.status = 'error';
+      project.error = e.message;
+      emit({ type: 'error', error: e.message });
+      console.error(e);
+    })
+    .finally(() => {
+      save(project);
+      emit({ type: 'status', status: project.status });
+      setTimeout(() => live.delete(id), 60_000);
+    });
+  return project;
+}
+
+const snapshot = (p, withMessages = true) => ({
+  ...p, messages: withMessages ? p.messages : [], dir: projectDir(p.id), files: listFiles(projectDir(p.id)),
+});
+
+const json = (res, code, data) => {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(data));
+};
+const body = (req) => new Promise((ok) => {
+  let s = '';
+  req.on('data', (c) => (s += c));
+  req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch { ok({}); } });
+});
+const TYPES = {
+  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.csv': 'text/csv', '.txt': 'text/plain', '.md': 'text/markdown', '.py': 'text/plain', '.json': 'application/json',
+};
+const typeOf = (f) => (TYPES[extname(f).toLowerCase()] || 'application/octet-stream') + '; charset=utf-8';
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const p = url.pathname;
+  try {
+    if (p === '/api/status') {
+      const engine = await engineName();
+      return json(res, 200, { engine, caps: engineCaps(engine), team: TEAM.map(({ prompt, ...t }) => t) });
+    }
+    if (p === '/api/key' && req.method === 'POST') {
+      const { key } = await body(req);
+      if (!key || !/^sk-ant-/.test(key)) return json(res, 400, { error: 'Ключ должен начинаться с sk-ant-' });
+      const rest = existsSync(ENV_FILE) ? readFileSync(ENV_FILE, 'utf8').split(/\r?\n/).filter((l) => l && !l.startsWith('ANTHROPIC_API_KEY=')) : [];
+      writeFileSync(ENV_FILE, [...rest, `ANTHROPIC_API_KEY=${key.trim()}`].join('\n') + '\n', 'utf8');
+      process.env.ANTHROPIC_API_KEY = key.trim();
+      resetClient();
+      const engine = await engineName();
+      return json(res, 200, { engine, caps: engineCaps(engine) });
+    }
+    if (p === '/api/recheck' && req.method === 'POST') {
+      resetCliCheck();
+      const engine = await engineName();
+      return json(res, 200, { engine, caps: engineCaps(engine) });
+    }
+    if (p === '/api/projects' && req.method === 'GET') {
+      const list = projectIds().map((id) => {
+        const pr = live.get(id)?.project || load(id);
+        return { id: pr.id, task: pr.task, mode: pr.mode, createdAt: pr.createdAt, status: pr.status };
+      }).sort((a, b) => b.createdAt - a.createdAt);
+      return json(res, 200, list);
+    }
+    if (p === '/api/projects' && req.method === 'POST') {
+      const { task, allowCode, mode } = await body(req);
+      if (!task?.trim()) return json(res, 400, { error: 'Пустая задача' });
+      if (!(await engineName())) return json(res, 400, { error: 'Нет доступа к Claude: войдите в Claude Code или добавьте ключ API.' });
+      return json(res, 200, startProject(task.trim(), allowCode !== false, Object.hasOwn(MODES, mode) ? mode : 'standard'));
+    }
+    let m;
+    if ((m = p.match(/^\/api\/projects\/([\w-]+)$/))) {
+      const pr = live.get(m[1])?.project || load(m[1]);
+      return pr ? json(res, 200, snapshot(pr)) : json(res, 404, { error: 'Не найден' });
+    }
+    if ((m = p.match(/^\/api\/projects\/([\w-]+)\/stop$/)) && req.method === 'POST') {
+      live.get(m[1])?.abort.abort();
+      return json(res, 200, { ok: true });
+    }
+    if ((m = p.match(/^\/api\/projects\/([\w-]+)\/files\/(.+)$/))) {
+      // Скачать файл проекта (только из его папки)
+      const dir = resolve(projectDir(m[1]));
+      let rel;
+      try { rel = decodeURIComponent(m[2]); } catch { return json(res, 400, { error: 'Неверный путь' }); }
+      const file = resolve(dir, rel);
+      if (!file.startsWith(dir + sep) || !existsSync(file)) return json(res, 404, { error: 'Файл не найден' });
+      res.writeHead(200, {
+        'Content-Type': typeOf(file),
+        'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(rel.split('/').pop())}`,
+      });
+      return res.end(readFileSync(file));
+    }
+    if ((m = p.match(/^\/api\/projects\/([\w-]+)\/events$/))) {
+      // Живой поток: сначала всё, что уже было, затем новое
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
+      const send = (ev) => res.write(`data: ${JSON.stringify(ev)}\n\n`);
+      const entry = live.get(m[1]);
+      if (!entry) {
+        const pr = load(m[1]);
+        send({ type: 'snapshot', project: pr && snapshot(pr) });
+        return res.end();
+      }
+      send({ type: 'snapshot', project: snapshot(entry.project, false) });
+      entry.events.forEach(send);
+      entry.listeners.add(send);
+      req.on('close', () => entry.listeners.delete(send));
+      return;
+    }
+    // Статика
+    const file = join(ROOT, 'public', p === '/' ? 'index.html' : p.replace(/\.\.+/g, ''));
+    if (existsSync(file) && file.startsWith(join(ROOT, 'public'))) {
+      res.writeHead(200, { 'Content-Type': typeOf(file) });
+      return res.end(readFileSync(file));
+    }
+    res.writeHead(404).end('Not found');
+  } catch (e) {
+    console.error(e);
+    json(res, 500, { error: e.message });
+  }
+}).listen(PORT, () => console.log(`AI Office: http://localhost:${PORT}`));
