@@ -19,6 +19,7 @@ import { renderB2Writing } from '../views/b2-writing.js';
 import { renderFullMock } from '../views/b2-full-mock.js';
 import { renderHome } from '../views/home.js';
 import { renderNotes } from '../views/notes.js';
+import { extensionSection } from './extensions.js';
 
 const SCREEN_RENDERERS = {
   home: () => renderHome(),
@@ -49,6 +50,25 @@ const SCREEN_RENDERERS = {
   settings: () => renderSettings(),
 };
 
+/**
+ * Раздел с этого компьютера получает свой контейнер: после отрисовки
+ * портал отдаёт его разделу в mount(), и тот оживляет экран сам.
+ */
+function renderExtension(section, route) {
+  let html = '';
+  try {
+    html = section.render(route.param) ?? '';
+  } catch (err) {
+    console.error(`Раздел «${section.id}» не отрисовался:`, err);
+    return '<div class="empty">Раздел не открылся. Подробности — в консоли браузера.</div>';
+  }
+  return `<div class="ext-section" data-ext-root="${section.id}">${html}</div>`;
+}
+
 export function renderRoute(route) {
-  return SCREEN_RENDERERS[route.name]?.(route) ?? '<div class="empty">Страница не найдена</div>';
+  const screen = SCREEN_RENDERERS[route.name];
+  if (screen) return screen(route);
+  const section = extensionSection(route.name);
+  if (section) return renderExtension(section, route);
+  return '<div class="empty">Страница не найдена</div>';
 }

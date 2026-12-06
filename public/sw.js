@@ -23,6 +23,13 @@ const CACHE = 'english-portal-v2';
 const scope = self.registration.scope;
 const at = (path) => new URL(path, scope).href;
 
+/**
+ * Живые данные сервера, на котором открыт портал. На компьютере портал
+ * может открывать сервер ИИ-офиса, и его ответы кэшировать нельзя:
+ * устаревший список проектов хуже отказа, а поток событий в кэш не ложится.
+ */
+const API_PATH = new URL('./api/', scope).pathname;
+
 const B2_AUDIO = [
   ...Array.from({ length: 8 }, (_, index) => `./audio/b2/l1-${index + 1}.wav`),
   ...Array.from({ length: 4 }, (_, index) => `./audio/b2/l3-${index + 1}.wav`),
@@ -62,7 +69,9 @@ self.addEventListener('fetch', (event) => {
 
   // Кэшируем только собственные GET-запросы
   if (request.method !== 'GET') return;
-  if (new URL(request.url).origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith(API_PATH)) return;
 
   if (request.mode === 'navigate') {
     const shellUrl = at('./index.html');

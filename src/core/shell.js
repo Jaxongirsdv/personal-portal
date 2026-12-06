@@ -9,7 +9,8 @@
  *   2. экраны английского — вкладки над содержимым, рядом выбор программы;
  *   3. режимы внутри «Курса» и «Практики» — маленькие вкладки под ними.
  */
-import { APPS, SETTINGS, appHome } from './apps.js';
+import { SETTINGS, appHome, menuApps } from './apps.js';
+import { esc } from './ui.js';
 import { navigationForProgram, primarySection, sectionTabs } from './navigation.js';
 
 const badge = (count) => (count ? `<span class="badge">${count}</span>` : '');
@@ -23,8 +24,9 @@ function menuItem(item, target, active, extra = '') {
  * заниматься, даже когда открыт другой раздел.
  */
 export function renderMainMenu({ activeApp, activeProgram, due = 0 }) {
-  const sections = APPS.map((app) => `${menuItem(app, appHome(app.id, activeProgram), app.id === activeApp)}
-      <span aria-hidden="true">${app.icon}</span><span>${app.label}</span>${app.id === 'english' ? badge(due) : ''}
+  // Подписи разделов с компьютера приходят с локального сервера — экранируем и их
+  const sections = menuApps().map((app) => `${menuItem(app, appHome(app.id, activeProgram), app.id === activeApp)}
+      <span aria-hidden="true">${esc(app.icon)}</span><span>${esc(app.label)}</span>${app.id === 'english' ? badge(due) : ''}
     </button>`).join('');
   const settings = `${menuItem(SETTINGS, SETTINGS.id, activeApp === SETTINGS.id, ' nav-item--settings')}
       <span aria-hidden="true">${SETTINGS.icon}</span><span>${SETTINGS.label}</span>

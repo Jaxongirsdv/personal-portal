@@ -145,7 +145,7 @@ export function renderSettings() {
       <p class="faint">
         Прогресс английского хранится в приватном GitHub Gist. Занимайся
         где угодно — карточки, уроки и стрик сливаются, ничего не теряется.
-        Заметки сюда не попадают: они остаются в этом браузере.
+        Заметки попадают туда, только если включить их ниже.
       </p>
 
       ${
@@ -177,6 +177,18 @@ export function renderSettings() {
                   страницу без предупреждения.
                 </div>
 
+                <label class="row mt-6" style="cursor:pointer">
+                  <input type="checkbox" data-setting="syncNotes" ${st.settings.syncNotes ? 'checked' : ''} />
+                  <span>Синхронизировать и заметки</span>
+                </label>
+                <div class="faint">
+                  Заметки уйдут в тот же gist отдельным файлом. Gist секретный,
+                  но не зашифрованный: прочитать его может любой, у кого есть
+                  ссылка на него. Включается на каждом устройстве отдельно.
+                  Если выключить, обмен заметками прекратится, а файл в gist
+                  останется — удалить его можно на gist.github.com.
+                </div>
+
                 <div class="row mt-4">
                   <button class="btn btn-ghost" data-action="forget-sync"
                           style="color:var(--red)">Отключить</button>
@@ -201,7 +213,8 @@ export function renderSettings() {
         Нужна только область «gist» — доступа к коду и репозиториям такой
         токен не даёт. Хранится он там же, где ключ Claude: в localStorage
         этого браузера. В бэкап прогресса не попадает, в сам gist —
-        тоже: наружу уходит только прогресс, без настроек и ключей.
+        тоже: наружу уходят только прогресс и включённые заметки, без
+        настроек и ключей.
       </div>
     </div>
 
@@ -232,6 +245,7 @@ export function handleSettingChange(key, value) {
     if (key === 'dailyGoal') s.settings.dailyGoal = Number(value);
     if (key === 'autoSpeak') s.settings.autoSpeak = !!value;
     if (key === 'autoSync') s.settings.autoSync = !!value;
+    if (key === 'syncNotes') s.settings.syncNotes = !!value;
   });
 }
 
@@ -299,15 +313,32 @@ export function handleSync() {
   return false; // результат дорисовываем сами, без перерисовки экрана
 }
 
+/** Строка о заметках в итоге синхронизации; пусто, если они выключены. */
+export function notesSyncSummary(notes) {
+  if (!notes) return '';
+  if (notes.skipped) {
+    return 'Заметки пропущены: их файл в gist повреждён или записан более новой версией портала. Заметки на этом устройстве целы.';
+  }
+  const changes = [
+    notes.added && `пришло ${plural(notes.added, 'новая', 'новые', 'новых')}`,
+    notes.updated && `обновлено ${notes.updated}`,
+    notes.removed && `удалено ${notes.removed}`,
+  ].filter(Boolean);
+  const total = plural(notes.total, 'заметка', 'заметки', 'заметок');
+  return changes.length ? `Заметки: ${changes.join(', ')}. Всего ${total}.` : `Заметки совпадали. Всего ${total}.`;
+}
+
 async function runSync(fn) {
   showSyncResult('<div class="feedback ok mt-4">Синхронизирую…</div>');
   try {
     const r = await fn();
+    const notesLine = notesSyncSummary(r.notes);
     if (r.created) {
       showSyncResult(`
         <div class="feedback ok mt-4">
           <strong>Хранилище создано.</strong><br />
           Идентификатор gist: <span class="word-ipa">${esc(r.gistId)}</span><br />
+          ${notesLine ? `${esc(notesLine)}<br />` : ''}
           <span class="faint">Вставь его на втором устройстве, чтобы связать их.</span>
         </div>`);
       return;
@@ -323,6 +354,7 @@ async function runSync(fn) {
     showSyncResult(`
       <div class="feedback ok mt-4">
         <strong>Синхронизировано.</strong><br />${esc(изменения)}<br />
+        ${notesLine ? `${esc(notesLine)}<br />` : ''}
         <span class="faint">Всего: ${r.after.lessons} уроков, ${r.after.cards} слов в изучении, ${r.after.mastered} выучено.</span>
       </div>`);
   } catch (err) {

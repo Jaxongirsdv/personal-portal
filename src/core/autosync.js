@@ -1,5 +1,5 @@
 /**
- * Автоматическая синхронизация прогресса.
+ * Автоматическая синхронизация прогресса (и заметок, если они включены).
  *
  * Ручную кнопку легко забыть именно в тот момент, когда она нужна —
  * при пересадке с ноутбука на телефон. Поэтому синхронизация происходит
@@ -16,7 +16,8 @@
  */
 
 import { loadState, onSave } from './storage.js';
-import { isConfigured, sync } from './sync.js';
+import { onNotesChange } from './notes.js';
+import { isConfigured, notesSyncEnabled, sync } from './sync.js';
 
 /** Пауза бездействия, после которой отправляем накопленное. */
 const IDLE_DELAY = 20000;
@@ -72,9 +73,10 @@ async function run(reason) {
   setStatus({ state: 'syncing', error: null });
   try {
     const before = JSON.stringify(loadState().cards);
-    await sync();
+    const result = await sync();
     lastRun = Date.now();
-    const changed = JSON.stringify(loadState().cards) !== before;
+    const notes = result?.notes;
+    const changed = JSON.stringify(loadState().cards) !== before || Boolean(notes?.added || notes?.updated || notes?.removed);
     setStatus({ state: 'ok', at: Date.now(), error: null });
     // Перерисовываем, только если слияние действительно что-то принесло:
     // лишний ре-рендер посреди занятия сбил бы ввод
@@ -111,6 +113,15 @@ export function initAutoSync(onChange) {
     // Сохранения самой синхронизации изменениями не считаются —
     // иначе она бесконечно перезапускала бы себя
     if (applyingSync || !isEnabled()) return;
+    dirty = true;
+    scheduleIdle();
+  });
+
+  // Заметки сохраняются на каждой букве — отдаём их тоже через паузу.
+  // Итог обмена записывается молча, поэтому сюда попадают только правки,
+  // в том числе сделанные, пока обмен шёл: их отправит следующий
+  onNotesChange(() => {
+    if (!isEnabled() || !notesSyncEnabled()) return;
     dirty = true;
     scheduleIdle();
   });

@@ -62,6 +62,116 @@ test('звёздочки в названии ссылки не ломают кн
   assert.ok(html.includes('data-note-link="**Важное**">**Важное**</button>'));
 });
 
+const link = (href, label = href) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+
+test('ссылка на сайт открывается в новой вкладке', () => {
+  assert.equal(
+    renderMarkdown('[Пример](https://example.com/a?b=1&c=2) и [**жирная**](http://x.org)'),
+    `<p>${link('https://example.com/a?b=1&amp;c=2', 'Пример')} и ${link('http://x.org', '<strong>жирная</strong>')}</p>`,
+  );
+});
+
+test('голый адрес — тоже ссылка, а точка и скобки вокруг него — текст', () => {
+  assert.equal(renderMarkdown('см. https://example.com/raw.'), `<p>см. ${link('https://example.com/raw')}.</p>`);
+  assert.equal(renderMarkdown('(https://example.com)'), `<p>(${link('https://example.com')})</p>`);
+  assert.equal(renderMarkdown('«https://example.com»'), `<p>«${link('https://example.com')}»</p>`);
+  assert.equal(renderMarkdown('<https://example.com>'), `<p>${link('https://example.com')}</p>`);
+  assert.equal(
+    renderMarkdown('https://ru.wikipedia.org/wiki/Тест_(значения)'),
+    `<p>${link('https://ru.wikipedia.org/wiki/Тест_(значения)')}</p>`,
+  );
+});
+
+test('звёздочки вокруг адреса — жирный, а внутри адреса — часть адреса', () => {
+  assert.equal(renderMarkdown('**https://x.com**'), `<p><strong>${link('https://x.com')}</strong></p>`);
+  assert.equal(renderMarkdown('https://x.com/*a*b'), `<p>${link('https://x.com/*a*b')}</p>`);
+});
+
+test('ссылки только на сайты: javascript: и кавычка в адресе не проходят', () => {
+  const html = renderMarkdown('[x](javascript:alert(1)) [y](https://a"onclick="alert(1)) https://b.com/"onmouseover="alert(2)');
+
+  assert.ok(html.includes('[x](javascript:alert(1))'));
+  assert.ok(!html.includes('href="javascript'));
+  assert.ok(!html.includes('onclick="'));
+  assert.ok(!html.includes('onmouseover="'));
+});
+
+test('адрес внутри кода остаётся кодом', () => {
+  assert.equal(renderMarkdown('`https://x.com`'), '<p><code>https://x.com</code></p>');
+});
+
+test('таблица: шапка, выравнивание, разметка и \\| в ячейках', () => {
+  const text = [
+    '| Тариф | Цена, $ | Итог |',
+    '|:---|---:|:-:|',
+    '| **Базовый** | 10 | [есть](https://x.com) |',
+    '| Про \\| плюс | 25 |',
+    '| Лишняя | 1 | 2 | 3 |',
+  ].join('\n');
+
+  assert.equal(
+    renderMarkdown(text),
+    '<div class="note-table"><table>'
+      + '<thead><tr><th>Тариф</th><th class="md-right">Цена, $</th><th class="md-center">Итог</th></tr></thead>'
+      + '<tbody>'
+      + `<tr><td><strong>Базовый</strong></td><td class="md-right">10</td><td class="md-center">${link('https://x.com', 'есть')}</td></tr>`
+      + '<tr><td>Про | плюс</td><td class="md-right">25</td><td class="md-center"></td></tr>'
+      + '<tr><td>Лишняя</td><td class="md-right">1</td><td class="md-center">2</td></tr>'
+      + '</tbody></table></div>',
+  );
+});
+
+test('без строки-разделителя черта | — просто текст', () => {
+  assert.equal(renderMarkdown('a | b\nc | d'), '<p>a | b<br>c | d</p>');
+  // В шапке две ячейки, в разделителе одна — тоже не таблица
+  assert.equal(renderMarkdown('| a | b |\n|---|'), '<p>| a | b |<br>|---|</p>');
+  assert.equal(renderMarkdown('| a |\n|---|'), '<div class="note-table"><table><thead><tr><th>a</th></tr></thead></table></div>');
+});
+
+test('---, *** и * * * — черта, а не список', () => {
+  assert.equal(renderMarkdown('до\n\n---\n\nпосле'), '<p>до</p><hr><p>после</p>');
+  assert.equal(renderMarkdown('***\n* * *\n___'), '<hr><hr><hr>');
+  assert.equal(renderMarkdown('- пункт'), '<ul><li>пункт</li></ul>');
+});
+
+test('цитата: внутри работает обычная разметка', () => {
+  assert.equal(
+    renderMarkdown('> **Важно:** проверить\n> - пункт\n>\n> > вложенная\n\nпосле'),
+    '<blockquote><p><strong>Важно:</strong> проверить</p><ul><li>пункт</li></ul>'
+      + '<blockquote><p>вложенная</p></blockquote></blockquote><p>после</p>',
+  );
+});
+
+test('тысячи вложенных цитат не роняют страницу', () => {
+  const html = renderMarkdown(`${'>'.repeat(5000)} текст`);
+  assert.equal(html.match(/<blockquote>/g).length, 4);
+  assert.ok(html.endsWith('текст</p></blockquote></blockquote></blockquote></blockquote>'));
+});
+
+test('заголовки глубже ### тоже заголовки', () => {
+  assert.equal(renderMarkdown('#### Четыре\n###### Шесть\n####### семь'), '<h5>Четыре</h5><h6>Шесть</h6><p>####### семь</p>');
+});
+
+test('итог ИИ-офиса в заметке: таблица, ссылки и черта', () => {
+  const html = renderMarkdown([
+    '## Сравнение',
+    '',
+    '| CRM | Цена в год |',
+    '|---|---:|',
+    '| Первая | $100 |',
+    '',
+    'Источник: [сайт](https://example.com/specs)',
+    '',
+    '---',
+    '',
+    'Итог ИИ-офиса от 06.12.2026.',
+  ].join('\n'));
+
+  assert.ok(html.includes('<td class="md-right">$100</td>'));
+  assert.ok(html.includes(link('https://example.com/specs', 'сайт')));
+  assert.ok(html.includes('<hr><p>Итог ИИ-офиса от 06.12.2026.</p>'));
+});
+
 test('пустой текст — пустая разметка', () => {
   assert.equal(renderMarkdown(''), '');
   assert.equal(renderMarkdown(null), '');

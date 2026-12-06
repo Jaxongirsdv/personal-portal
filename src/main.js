@@ -10,6 +10,7 @@ import { initAutoSync, syncStatus, isEnabled as autoSyncEnabled } from './core/a
 import { setFilter, setQuery, setVocabControl, setVocabPage } from './views/vocab.js';
 import { esc } from './core/ui.js';
 import {
+  isBuiltInRoute,
   parseRoute,
   programForRoute,
   routeFromHash,
@@ -17,6 +18,7 @@ import {
   routeTarget,
 } from './core/navigation.js';
 import { renderRoute } from './core/render-route.js';
+import { extensionSection, loadExtensions, registerSection } from './core/extensions.js';
 import { appById, appForRoute } from './core/apps.js';
 import { renderEnglishNav, renderMainMenu } from './core/shell.js';
 import { createNote, deleteNote, findNoteByTitle, getNote, noteTitle, updateNote } from './core/notes.js';
@@ -61,6 +63,11 @@ function applyRoute(target) {
   if (name === 'lesson' && (!param || !isLessonUnlocked(loadState(), param))) {
     name = 'roadmap';
     param = null;
+  }
+
+  // Уходя с раздела с этого компьютера, даём ему закрыть живые соединения
+  if (name !== route.name) {
+    safely(() => extensionSection(route.name)?.unmount?.());
   }
 
   // Программу английского переключают только его собственные экраны:
@@ -205,6 +212,25 @@ function render() {
   // Граф рисуется на готовом холсте: ему нужен настоящий размер
   const graph = document.querySelector('[data-notes-graph]');
   if (graph) Notes.drawNotesGraph(graph);
+  mountExtensions();
+}
+
+/** Ошибка раздела с этого компьютера не должна ломать остальной портал. */
+function safely(action) {
+  try {
+    action();
+  } catch (err) {
+    console.error('Ошибка в разделе с этого компьютера:', err);
+  }
+}
+
+/** Разделы с этого компьютера оживляют свой экран и свою карточку на «Сегодня» сами. */
+function mountExtensions() {
+  const root = app.querySelector('[data-ext-root]');
+  if (root) safely(() => extensionSection(root.dataset.extRoot)?.mount?.(root, route.param));
+  app.querySelectorAll('[data-ext-card]').forEach((card) => {
+    safely(() => extensionSection(card.dataset.extCard)?.mountHomeCard?.(card));
+  });
 }
 
 /** После правки заметки обновляем список и сводку, не трогая поля ввода. */
@@ -943,21 +969,66 @@ window.addEventListener('resize', () => {
   if (graph) Notes.drawNotesGraph(graph);
 });
 
-applyRoute(routeTarget(route));
+/**
+ * Что портал даёт разделам с этого компьютера. Только это: свою разметку
+ * раздел строит сам, а в данные портала попадает через эти функции.
+ */
+const portalApi = Object.freeze({
+  registerSection: (section) => registerSection(section, { reserved: isBuiltInRoute }),
+  navigate: (target) => navigate(String(target)),
+  routeHash: (target) => routeHash(String(target)),
+  createNote: (fields) => ({ ...createNote(fields) }),
+  getNote: (id) => {
+    const note = getNote(id);
+    return note ? { ...note, tags: [...note.tags] } : null;
+  },
+  esc,
+});
+
+function start() {
+  route = routeFromHash(window.location.hash);
+  applyRoute(routeTarget(route));
+
+  /**
+   * Автосинхронизация: полная перерисовка только когда слияние принесло
+   * чужие изменения, иначе обновляем один значок — иначе ре-рендер посреди
+   * урока сбивал бы ввод.
+   */
+  initAutoSync((mergedSomething) => {
+    if (mergedSomething) {
+      renderKeepingNoteFocus();
+      return;
+    }
+    const footer = document.querySelector('.sidebar-footer');
+    if (footer) footer.innerHTML = sidebarFooter();
+  });
+}
 
 /**
- * Автосинхронизация: полная перерисовка только когда слияние принесло
- * чужие изменения, иначе обновляем один значок — иначе ре-рендер посреди
- * урока сбивал бы ввод.
+ * Перерисовка, после которой курсор остаётся там же в поле заметки:
+ * с другого устройства могли приехать заметки, пока эту редактируют.
  */
-initAutoSync((mergedSomething) => {
-  if (mergedSomething) {
-    render();
-    return;
-  }
-  const footer = document.querySelector('.sidebar-footer');
-  if (footer) footer.innerHTML = sidebarFooter();
-});
+function renderKeepingNoteFocus() {
+  const field = document.activeElement?.closest?.('[data-note-field]');
+  const name = field?.dataset.noteField;
+  const selFrom = field?.selectionStart;
+  const selTo = field?.selectionEnd;
+  render();
+  if (!name) return;
+  const fresh = document.querySelector(`[data-note-field="${name}"]`);
+  if (!fresh) return;
+  fresh.focus();
+  if (typeof selFrom === 'number') fresh.setSelectionRange(selFrom, selTo);
+}
+
+// Разделы с этого компьютера подключаются до первой отрисовки: иначе
+// закладка на такой раздел открывала бы «Сегодня». На GitHub Pages
+// и на телефоне загрузка даже не начинается.
+loadExtensions({
+  hostname: window.location.hostname,
+  url: new URL('extensions.js', document.baseURI).href,
+  api: portalApi,
+}).finally(start);
 
 /**
  * Service worker подключаем только в собранной версии: в режиме разработки

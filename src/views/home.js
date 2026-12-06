@@ -13,6 +13,7 @@ import { b2DailyFocus } from '../core/b2-readiness.js';
 import { TASK_STATUSES, allNotes, noteTitle, openTasks } from '../core/notes.js';
 import { formatUpdated } from './notes.js';
 import { esc, plural } from '../core/ui.js';
+import { extensionSections } from '../core/extensions.js';
 
 export function greeting(hour) {
   if (hour < 5) return 'Доброй ночи';
@@ -90,6 +91,19 @@ export function renderNotesCard({ still = false } = {}) {
     </section>`;
 }
 
+/** Карточки разделов с этого компьютера: каждая оживает сама после отрисовки. */
+function extensionCards() {
+  return extensionSections().filter((section) => section.homeCard).map((section) => {
+    let html = '';
+    try {
+      html = section.homeCard() ?? '';
+    } catch (err) {
+      console.error(`Карточка раздела «${section.id}» не отрисовалась:`, err);
+    }
+    return html ? `<div class="home-ext" data-ext-card="${section.id}">${html}</div>` : '';
+  }).join('');
+}
+
 export function renderHome(now = new Date()) {
   const state = loadState();
   const date = now.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -102,5 +116,6 @@ export function renderHome(now = new Date()) {
     <div class="home-grid">
       ${englishCard(state)}
       ${renderNotesCard()}
+      ${extensionCards()}
     </div>`;
 }

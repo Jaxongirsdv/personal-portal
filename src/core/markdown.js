@@ -1,7 +1,8 @@
 /**
  * Markdown заметок: то же подмножество, что во «Втором мозге», —
  * заголовки, списки, **жирный**, *курсив*, `код`, блоки кода и ссылки
- * на другие заметки [[Название]].
+ * на другие заметки [[Название]]. Плюс то, из чего состоят итоги ИИ-офиса:
+ * ссылки на сайты, таблицы, цитаты и черта ---.
  *
  * Каждый кусок текста сначала экранируется и только потом размечается.
  * Поэтому HTML, вписанный в заметку или привезённый в импортированном
@@ -11,6 +12,37 @@ import { esc } from './ui.js';
 
 /** Заглушки для уже готовых кусков: в экранированном тексте таких символов нет. */
 const SLOT = /\u0001(\d+)\u0001/g;
+
+// Адрес сайта ищем в уже экранированном тексте. Из сущностей в нём бывает только &amp;,
+// а &quot;, &lt; и прочие адрес заканчивают: кавычка не выйдет из атрибута href.
+// Кавычки-ёлочки и квадратные скобки — тоже конец адреса: «https://example.com».
+// Круглые скобки — только парные, как в адресах Википедии: …/Foo_(bar)
+const URL_CHAR = '(?:[^\\s&()\\[\\]«»“”„\\u0001]|&amp;)';
+const URL_RE = `https?:\\/\\/(?:${URL_CHAR}|\\(${URL_CHAR}*\\))+`;
+// [текст](адрес) и <адрес>. Схема только http(s): javascript: и прочие остаются текстом
+const WEB_LINK = new RegExp(`\\[([^[\\]\\n\\u0001]+)\\]\\((${URL_RE})\\)|&lt;(${URL_RE})&gt;`, 'gi');
+const BARE_URL = new RegExp(URL_RE, 'gi');
+
+function emphasis(text) {
+  // Без просмотра назад (?<=…): старый Safari на iPhone не разобрал бы весь модуль
+  return text
+    .replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(\S(?:.*?\S)?)\*/g, '<em>$1</em>');
+}
+
+const anchor = (href, label) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+
+/** Точка или звёздочки сразу после адреса — уже текст: «см. https://example.com.» */
+function splitUrl(url) {
+  let end = url.length;
+  for (;;) {
+    const head = url.slice(0, end);
+    if (head.endsWith('&amp;')) end -= 5;
+    else if (/[.,;:!?*]$/.test(head)) end -= 1;
+    else break;
+  }
+  return [url.slice(0, end), url.slice(end)];
+}
 
 function inlineText(raw, linkExists) {
   const slots = [];
@@ -24,11 +56,13 @@ function inlineText(raw, linkExists) {
     const exists = linkExists(title);
     return keep(`<button type="button" class="note-link${exists ? '' : ' note-link--missing'}" data-note-link="${title}"${exists ? '' : ` title="Создать заметку «${title}»"`}>${title}</button>`);
   });
-  // Без просмотра назад (?<=…): старый Safari на iPhone не разобрал бы весь модуль
-  text = text
-    .replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '<strong>$1</strong>')
-    .replace(/\*(\S(?:.*?\S)?)\*/g, '<em>$1</em>');
-  return text.replace(SLOT, (_, index) => slots[index]);
+  // Ссылки на сайты — тоже: звёздочки в адресе не должны стать курсивом
+  text = text.replace(WEB_LINK, (match, label, href, bare) => keep(bare ? anchor(bare, bare) : anchor(href, emphasis(label))));
+  text = text.replace(BARE_URL, (match) => {
+    const [href, tail] = splitUrl(match);
+    return /^https?:\/\/./i.test(href) ? keep(anchor(href, href)) + tail : match;
+  });
+  return emphasis(text).replace(SLOT, (_, index) => slots[index]);
 }
 
 function inline(raw, linkExists) {
@@ -39,10 +73,45 @@ function inline(raw, linkExists) {
     .join('');
 }
 
-const HEADING = /^(#{1,3})\s+(.+)$/;
+/** Ячейки строки таблицы. \| внутри ячейки — сама черта, а не граница. */
+function tableCells(line) {
+  let row = line.trim();
+  if (row.startsWith('|')) row = row.slice(1);
+  if (row.endsWith('|') && !row.endsWith('\\|')) row = row.slice(0, -1);
+  return row
+    .replace(/\\\|/g, '\u0002')
+    .split('|')
+    .map((cell) => cell.replace(/\u0002/g, '|').trim());
+}
+
+/** Строка-разделитель под шапкой таблицы: |---|:---:|---:| */
+function tableAlign(line) {
+  if (!line?.includes('|')) return null;
+  const cells = tableCells(line);
+  if (!cells.every((cell) => /^:?-+:?$/.test(cell))) return null;
+  return cells.map((cell) => (cell.endsWith(':') ? (cell.startsWith(':') ? 'md-center' : 'md-right') : ''));
+}
+
+function renderTable(head, align, rows, linkExists) {
+  const cell = (tag, text, index) => {
+    const cls = align[index] ? ` class="${align[index]}"` : '';
+    return `<${tag}${cls}>${inline(text, linkExists)}</${tag}>`;
+  };
+  // Строка короче шапки дополняется пустыми ячейками, лишние ячейки отбрасываются
+  const row = (cells, tag) => `<tr>${head.map((_, index) => cell(tag, cells[index] ?? '', index)).join('')}</tr>`;
+  return `<div class="note-table"><table><thead>${row(head, 'th')}</thead>${
+    rows.length ? `<tbody>${rows.map((cells) => row(cells, 'td')).join('')}</tbody>` : ''
+  }</table></div>`;
+}
+
+const HEADING = /^(#{1,6})\s+(.+)$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
 const FENCE = /^\s*```/;
+const RULE = /^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/;
+const QUOTE = /^\s*>\s?(.*)$/;
+/** Глубже цитаты внутри цитат показываются текстом: бесконечные >>>> не уронят страницу. */
+const MAX_QUOTE_DEPTH = 4;
 
 /**
  * @param {string} text Текст заметки.
@@ -51,7 +120,10 @@ const FENCE = /^\s*```/;
  *   заметку только предстоит создать.
  */
 export function renderMarkdown(text, { linkExists = () => true } = {}) {
-  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  return renderBlocks(String(text ?? '').replace(/\r\n?/g, '\n').split('\n'), linkExists, 0);
+}
+
+function renderBlocks(lines, linkExists, depth) {
   const out = [];
   let paragraph = [];
 
@@ -75,8 +147,35 @@ export function renderMarkdown(text, { linkExists = () => true } = {}) {
     if (heading) {
       flush();
       // # в заметке — подзаголовок страницы: главный заголовок у неё уже есть
-      const level = heading[1].length + 1;
+      const level = Math.min(heading[1].length + 1, 6);
       out.push(`<h${level}>${inline(heading[2], linkExists)}</h${level}>`);
+      continue;
+    }
+
+    // Раньше списков: «* * *» — черта, а не пункт
+    if (RULE.test(line)) {
+      flush();
+      out.push('<hr>');
+      continue;
+    }
+
+    const align = line.includes('|') ? tableAlign(lines[i + 1]) : null;
+    const head = align && tableCells(line);
+    if (head && head.length === align.length) {
+      flush();
+      const rows = [];
+      for (i += 2; i < lines.length && lines[i].trim() && lines[i].includes('|'); i += 1) rows.push(tableCells(lines[i]));
+      i -= 1;
+      out.push(renderTable(head, align, rows, linkExists));
+      continue;
+    }
+
+    if (depth < MAX_QUOTE_DEPTH && QUOTE.test(line)) {
+      flush();
+      const quoted = [];
+      for (; i < lines.length && QUOTE.test(lines[i]); i += 1) quoted.push(lines[i].match(QUOTE)[1]);
+      i -= 1;
+      out.push(`<blockquote>${renderBlocks(quoted, linkExists, depth + 1)}</blockquote>`);
       continue;
     }
 

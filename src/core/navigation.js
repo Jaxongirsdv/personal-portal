@@ -1,4 +1,5 @@
 import { PORTAL_ROUTES, appForRoute } from './apps.js';
+import { extensionSection } from './extensions.js';
 
 export const NAV = [
   { id: 'dashboard', icon: '🏠', label: 'Обзор' },
@@ -48,6 +49,16 @@ const SECTION_BY_ROUTE = {
 
 // Экраны английского и портала. Адреса портала короткие: #/home, #/notes, #/settings
 const ROUTE_NAMES = new Set([...Object.keys(SECTION_BY_ROUTE), ...PORTAL_ROUTES]);
+
+/**
+ * Занято ли имя встроенным экраном или разделом. Раздел с этого компьютера
+ * не может назваться так же: иначе он подменил бы встроенный экран.
+ */
+export function isBuiltInRoute(name) {
+  return ROUTE_NAMES.has(name) || name === 'english';
+}
+
+const isRoute = (name) => ROUTE_NAMES.has(name) || Boolean(extensionSection(name));
 
 const PUBLIC_ROUTE = {
   dashboard: 'foundation/today',
@@ -124,7 +135,7 @@ export function routeFromHash(hash, fallback = 'home') {
   const target = String(hash || '').replace(/^#\/?/, '');
   const route = parseRoute(target || fallback);
   route.name = INTERNAL_ROUTE[route.name] || route.name;
-  return ROUTE_NAMES.has(route.name) ? route : parseRoute(fallback);
+  return isRoute(route.name) ? route : parseRoute(fallback);
 }
 
 /** Собирает адрес GitHub Pages без зависимости от настройки сервера. */

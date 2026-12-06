@@ -1,17 +1,22 @@
 /**
  * Заметки — личная база знаний, перенесённая из «Второго мозга».
  *
- * Хранятся в localStorage этого браузера отдельно от прогресса английского.
- * Поэтому они не попадают ни в бэкап прогресса, ни в синхронизацию через
- * Gist: прогресс занятий не секрет, а в заметках бывает что угодно, и
- * отправлять их в облако без явного решения нельзя. Между устройствами
- * заметки переносятся экспортом и импортом.
+ * Хранятся в localStorage этого браузера отдельно от прогресса английского
+ * и в бэкап прогресса не попадают. В Gist они уходят, только если на этом
+ * устройстве включить «Синхронизировать и заметки» (см. sync.js): прогресс
+ * занятий не секрет, а в заметках бывает что угодно, и отправлять их в облако
+ * без явного решения нельзя. Без синхронизации заметки переносятся экспортом
+ * и импортом.
  *
  * Формат заметки тот же, что во «Втором мозге», поэтому его экспорт
  * загружается сюда как есть, а наш экспорт открывается там.
  */
 
 const KEY = 'portal-notes:v1';
+/** Когда какие заметки удалены: без этого синхронизация вернула бы их с другого устройства. */
+const DELETED_KEY = 'portal-notes-deleted:v1';
+/** Сколько помнить удаление. Устройство, которое не выходило на связь дольше, может вернуть удалённое. */
+const KEEP_DELETED = 365 * 86400000;
 
 export const NOTE_TYPES = { note: 'Заметка', idea: 'Идея', task: 'Задача' };
 export const TASK_STATUSES = { todo: 'К выполнению', doing: 'В процессе', done: 'Готово' };
@@ -20,7 +25,15 @@ export const TASK_STATUSES = { todo: 'К выполнению', doing: 'В пр�
 const ID_PATTERN = /^[\w-]{1,64}$/;
 
 let notes = null;
+let deleted = null;
 let saveFailed = false;
+const changeListeners = new Set();
+
+/** Подписка на правки заметок — на ней держится автосинхронизация. */
+export function onNotesChange(listener) {
+  changeListeners.add(listener);
+  return () => changeListeners.delete(listener);
+}
 
 export function newNoteId(now = Date.now()) {
   return `n_${now.toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -76,14 +89,55 @@ function store() {
   return notes;
 }
 
-function persist() {
+function persist({ quiet = false } = {}) {
   try {
     localStorage.setItem(KEY, JSON.stringify(notes));
     saveFailed = false;
   } catch {
     saveFailed = true;
+    return false;
   }
-  return !saveFailed;
+  if (!quiet) {
+    for (const listener of changeListeners) {
+      try {
+        listener();
+      } catch {
+        // Подписчик не должен ломать сохранение заметки
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Отметки об удалении: только годные id и не старше года. Объект без
+ * прототипа: id вроде «constructor» иначе нашёл бы чужое свойство.
+ */
+function cleanTombstones(raw, now = Date.now()) {
+  const out = Object.create(null);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [id, at] of Object.entries(raw)) {
+    if (ID_PATTERN.test(id) && typeof at === 'number' && Number.isFinite(at) && at > now - KEEP_DELETED) out[id] = at;
+  }
+  return out;
+}
+
+function tombstones() {
+  if (deleted) return deleted;
+  try {
+    deleted = cleanTombstones(JSON.parse(localStorage.getItem(DELETED_KEY) || '{}'));
+  } catch {
+    deleted = cleanTombstones(null);
+  }
+  return deleted;
+}
+
+function persistDeleted() {
+  try {
+    localStorage.setItem(DELETED_KEY, JSON.stringify(deleted));
+  } catch {
+    // Не страшно: худшее — удалённая заметка вернётся с другого устройства
+  }
 }
 
 /** Не удалось ли последнее сохранение — переполнено или запрещено хранилище браузера. */
@@ -94,6 +148,7 @@ export function hasNotesSaveError() {
 /** Забыть прочитанное и перечитать хранилище при следующем обращении. */
 export function reloadNotes() {
   notes = null;
+  deleted = null;
 }
 
 /** Все заметки, свежие первыми. */
@@ -131,11 +186,13 @@ export function updateNote(id, patch, now = Date.now()) {
   return note;
 }
 
-export function deleteNote(id) {
+export function deleteNote(id, now = Date.now()) {
   const list = store();
   const index = list.findIndex((note) => note.id === id);
   if (index < 0) return false;
   list.splice(index, 1);
+  tombstones()[id] = now;
+  persistDeleted();
   persist();
   return true;
 }
@@ -235,11 +292,74 @@ export function mergeNotes(existing, incoming, now = Date.now()) {
 }
 
 /** Принимает экспорт «Второго мозга» и этого раздела — оба массив заметок. */
-export function importNotes(json) {
+export function importNotes(json, now = Date.now()) {
   const parsed = JSON.parse(json);
   if (!Array.isArray(parsed)) throw new Error('invalid-notes');
-  const { notes: merged, ...result } = mergeNotes(store(), parsed);
+  const { notes: merged, ...result } = mergeNotes(store(), parsed, now);
+  // Удалённую заметку загрузили из файла снова — значит, она нужна. Свежая
+  // отметка времени нужна, чтобы и при синхронизации она победила удаление
+  const gone = tombstones();
+  const revived = merged.filter((note) => gone[note.id]);
+  for (const note of revived) {
+    note.updated = Math.max(note.updated, now);
+    delete gone[note.id];
+  }
+  if (revived.length) persistDeleted();
   notes = merged;
   persist();
   return result;
+}
+
+/* ---------- Синхронизация ---------- */
+
+/** Заметки и отметки об удалении — то, чем устройство делится через Gist. */
+export function notesSnapshot() {
+  return { notes: store().map((note) => ({ ...note, tags: [...note.tags] })), deleted: { ...tombstones() } };
+}
+
+/**
+ * Сливает заметки двух устройств. Из двух версий заметки остаётся более
+ * свежая. Удаление побеждает версии, сохранённые до него, а правка после
+ * удаления возвращает заметку. Счётчики — что изменилось у этого устройства.
+ */
+export function mergeNoteSets(local, remote, now = Date.now()) {
+  const gone = cleanTombstones(local.deleted, now);
+  for (const [id, at] of Object.entries(cleanTombstones(remote?.deleted, now))) {
+    gone[id] = Math.max(gone[id] || 0, at);
+  }
+
+  const mine = new Map(local.notes.map((note) => [note.id, note]));
+  const byId = new Map(mine);
+  for (const raw of Array.isArray(remote?.notes) ? remote.notes : []) {
+    // Без годного id заметку не берём: новый id при каждом обмене плодил бы копии
+    if (typeof raw?.id !== 'string' || !ID_PATTERN.test(raw.id)) continue;
+    const note = normalizeNote(raw, now);
+    const current = byId.get(note.id);
+    if (!current || note.updated > current.updated) byId.set(note.id, note);
+  }
+
+  const result = { notes: [], deleted: gone, added: 0, updated: 0, removed: 0 };
+  for (const note of byId.values()) {
+    const before = mine.get(note.id);
+    if (gone[note.id] >= note.updated) {
+      if (before) result.removed += 1;
+      continue;
+    }
+    delete gone[note.id];
+    if (!before) result.added += 1;
+    else if (before !== note) result.updated += 1;
+    result.notes.push(note);
+  }
+  return result;
+}
+
+/**
+ * Записывает итог обмена. Молча: подписчики узнают только о правках
+ * человека, иначе синхронизация будила бы сама себя.
+ */
+export function applySyncedNotes({ notes: list, deleted: gone }) {
+  notes = list;
+  deleted = gone;
+  persistDeleted();
+  return persist({ quiet: true });
 }
