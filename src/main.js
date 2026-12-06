@@ -20,6 +20,7 @@ import {
 import { renderRoute } from './core/render-route.js';
 import { extensionSection, loadExtensions, registerSection } from './core/extensions.js';
 import { registerAiProvider } from './core/ai.js';
+import { englishSummary } from './core/english-summary.js';
 import { appById, appForRoute } from './core/apps.js';
 import { renderEnglishNav, renderMainMenu } from './core/shell.js';
 import { createNote, deleteNote, findNoteByTitle, getNote, noteTitle, updateNote } from './core/notes.js';
@@ -978,6 +979,8 @@ const portalApi = Object.freeze({
   registerSection: (section) => registerSection(section, { reserved: isBuiltInRoute }),
   // Модель без ключа для письма и разговора: отвечает сервер этого компьютера
   registerAiProvider: (provider) => registerAiProvider(provider),
+  // Короткая сводка учёбы для преподавателя в ИИ-офисе. Офис отправляет её, только если отметить галочку
+  englishSummary: () => englishSummary(),
   navigate: (target) => navigate(String(target)),
   routeHash: (target) => routeHash(String(target)),
   createNote: (fields) => ({ ...createNote(fields) }),
