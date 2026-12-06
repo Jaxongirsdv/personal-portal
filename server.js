@@ -9,8 +9,9 @@ import { join, extname, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TEAM } from './team.js';
 import { runProject, MODES } from './office.js';
-import { engineName, engineCaps, resetClient, resetCliCheck } from './engine.js';
+import { ask, engineName, engineCaps, resetClient, resetCliCheck } from './engine.js';
 import { listFiles } from './files.js';
+import { ASK_MODEL, ASK_MAX_BYTES, askError, askSystem, parseAnswer, mockAnswer } from './ask.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3300;
@@ -106,6 +107,59 @@ const body = (req) => new Promise((ok) => {
   req.on('data', (c) => (s += c));
   req.on('end', () => { try { ok(JSON.parse(s || '{}')); } catch { ok({}); } });
 });
+// Тело запроса не больше limit байт: { value } — разобранный JSON (null, если это не JSON), { tooBig: true } — больше лимита
+const readJson = (req, limit) => new Promise((ok) => {
+  let size = 0;
+  const chunks = [];
+  req.on('data', (c) => { size += c.length; if (size <= limit) chunks.push(c); });
+  req.on('end', () => {
+    if (size > limit) return ok({ tooBig: true });
+    try { ok({ value: JSON.parse(Buffer.concat(chunks).toString('utf8')) }); } catch { ok({ value: null }); }
+  });
+  req.on('error', () => ok({ value: null }));
+});
+
+// Разбор письма и реплики разговора для раздела «Английский»: один ответ модели по форме, без инструментов.
+// Запросов одновременно не больше двух, и каждый ждёт ответа не дольше двух минут
+const ASK_TIMEOUT_MS = 2 * 60 * 1000;
+const ASK_PARALLEL = 2;
+let asking = 0;
+
+async function answer(req, res) {
+  const { value, tooBig } = await readJson(req, ASK_MAX_BYTES);
+  if (tooBig) return json(res, 413, { error: 'Слишком большой запрос для офиса.' });
+  const problem = askError(value);
+  if (problem) return json(res, 400, { error: problem });
+  const engine = await engineName();
+  if (!engine) {
+    return json(res, 503, { error: 'Офис не подключён к Claude: выполните в терминале claude auth login или добавьте ключ API в разделе «ИИ-офис».' });
+  }
+  if (asking >= ASK_PARALLEL) return json(res, 429, { error: 'Офис уже отвечает на другие запросы. Попробуйте через минуту.' });
+
+  asking++;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), ASK_TIMEOUT_MS);
+  // Страницу закрыли, не дождавшись ответа, — Claude можно остановить
+  res.on('close', () => { if (!res.writableFinished) abort.abort(); });
+  try {
+    const { system, prompt, schema, required } = value;
+    if (engine === 'mock') {
+      await new Promise((r) => setTimeout(r, 400));
+      return json(res, 200, { answer: mockAnswer(schema) });
+    }
+    const raw = await ask({
+      system: askSystem(system, schema, required), prompt, model: ASK_MODEL,
+      tools: [], cwd: PROJECTS, maxTokens: 8000, signal: abort.signal,
+    });
+    return json(res, 200, { answer: parseAnswer(raw, schema, required) });
+  } catch (e) {
+    return json(res, 502, { error: abort.signal.aborted ? 'Claude не ответил за две минуты. Попробуйте ещё раз.' : e.message });
+  } finally {
+    clearTimeout(timer);
+    asking--;
+  }
+}
+
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.csv': 'text/csv', '.txt': 'text/plain', '.md': 'text/markdown', '.py': 'text/plain', '.json': 'application/json',
@@ -163,6 +217,7 @@ http.createServer(async (req, res) => {
       const engine = await engineName();
       return json(res, 200, { engine, caps: engineCaps(engine) });
     }
+    if (p === '/api/ask' && req.method === 'POST') return await answer(req, res);
     if (p === '/api/projects' && req.method === 'GET') {
       const list = projectIds().map((id) => {
         const pr = live.get(id)?.project || load(id);
