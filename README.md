@@ -171,17 +171,19 @@ Gist секретный, но не зашифрованный — прочита
 с нужным префиксом пути и публикует. Если тесты падают — публикация
 не происходит, опечатка в уроке до сайта не доедет.
 
-**Что нужно сделать один раз:**
+Сейчас портал живёт в публичном репозитории `Jaxongirsdv/personal-portal`
+и открывается по адресу https://jaxongirsdv.github.io/personal-portal/.
+Каждая отправка в `main` публикует его заново.
+
+**Если разворачивать заново:**
 
 ```bash
-git add -A
-git commit -m "English Portal"
-gh repo create english-portal --private --source=. --push
+gh repo create personal-portal --public --source=. --push
 ```
 
 Затем в настройках репозитория: **Settings → Pages → Source → GitHub
 Actions**. После первого запуска портал будет по адресу
-`https://<логин>.github.io/english-portal/`.
+`https://<логин>.github.io/personal-portal/`.
 
 Репозиторий можно оставить приватным — GitHub Pages в приватном
 репозитории доступен на платных тарифах; на бесплатном сделай его
@@ -198,10 +200,10 @@ Actions**. После первого запуска портал будет по
 npm run preview:pages
 ```
 
-Портал откроется на http://localhost:4174/english-portal/
+Портал откроется на http://localhost:4174/personal-portal/
 
 Если собираешь с префиксом вручную в Git Bash на Windows, учти его
-особенность: значение вида `/english-portal/` он превращает
+особенность: значение вида `/personal-portal/` он превращает
 в windows-путь. Используй PowerShell или `npm run preview:pages`.
 
 **Другие хостинги.** Netlify и Cloudflare Pages отдают сайт из корня,
