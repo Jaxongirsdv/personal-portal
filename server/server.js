@@ -157,6 +157,9 @@ async function answer(req, res) {
     });
     return json(res, 200, { answer: parseAnswer(raw, schema, required) });
   } catch (e) {
+    if (/OAuth access token has expired|Failed to authenticate.*401/i.test(e.message)) {
+      return json(res, 503, { error: 'Вход в Claude истёк. Выполните в PowerShell claude auth login и повторите запрос.' });
+    }
     return json(res, 502, { error: abort.signal.aborted ? 'Claude не ответил за две минуты. Попробуйте ещё раз.' : e.message });
   } finally {
     clearTimeout(timer);

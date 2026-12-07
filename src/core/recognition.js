@@ -80,7 +80,8 @@ export function listen({ lang = 'en-US', timeout = 7000 } = {}) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      active = null;
+      // Старое распознавание может завершиться уже после запуска нового — не сбрасываем чужое
+      if (active === recognition) active = null;
       fn(value);
     };
 
