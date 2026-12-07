@@ -11,10 +11,9 @@ import assert from 'node:assert/strict';
 import { APPS, PORTAL_ROUTES, SETTINGS, appById, appForRoute, appHome } from '../src/core/apps.js';
 import { EXAM_NAV, NAV, programForRoute, routeFromHash, routeHash } from '../src/core/navigation.js';
 
-test('в меню только работающие разделы: встроенный — один английский', () => {
-  const ids = APPS.map((app) => app.id);
-
-  assert.deepEqual(ids, ['english']);
+test('в меню только работающие разделы: встроенный — одна «Учительская»', () => {
+  // Внутреннее имя прежнее: на нём держатся адреса и сохранённый прогресс
+  assert.deepEqual(APPS.map((app) => [app.id, app.label]), [['english', 'Учительская']]);
   assert.deepEqual(PORTAL_ROUTES, ['settings']);
 });
 
@@ -37,7 +36,8 @@ test('у экранов портала короткие адреса, стары
 });
 
 test('убранные разделы и старые закладки на них ведут в английский, а не на пустой экран', () => {
-  for (const hash of ['#/home', '#/notes', '#/notes:n_abc12', '#/tasks', '#/office']) {
+  // На GitHub Pages и телефоне нет разделов с компьютера: их адреса тоже ведут в английский
+  for (const hash of ['#/home', '#/notes', '#/notes:n_abc12', '#/tasks', '#/office', '#/office:tasks', '#/classroom', '#/center']) {
     assert.deepEqual(routeFromHash(hash), { name: 'dashboard', param: null }, hash);
     assert.deepEqual(routeFromHash(hash, 'exam'), { name: 'exam', param: null }, hash);
   }

@@ -1,5 +1,5 @@
 import { PORTAL_ROUTES, appForRoute } from './apps.js';
-import { extensionSection } from './extensions.js';
+import { extensionAlias, extensionSection, extensionSections } from './extensions.js';
 
 export const NAV = [
   { id: 'dashboard', icon: '🏠', label: 'Обзор' },
@@ -17,8 +17,19 @@ export const EXAM_NAV = [
   { id: 'exam-readiness', icon: '△', label: 'Готовность' },
 ];
 
+/**
+ * Вкладки программы. В базе после «Курса» встают вкладки с этого компьютера
+ * (учителя): их уроки идут по базовому курсу. На GitHub Pages и на телефоне
+ * таких вкладок нет, и меню остаётся прежним.
+ */
 export function navigationForProgram(program) {
-  return program === 'exam' ? EXAM_NAV : NAV;
+  if (program === 'exam') return EXAM_NAV;
+  const extra = extensionSections()
+    .filter((section) => section.parent === 'english')
+    .map(({ id, icon, label }) => ({ id, icon, label }));
+  if (!extra.length) return NAV;
+  const at = NAV.findIndex((item) => item.id === 'roadmap') + 1;
+  return [...NAV.slice(0, at), ...extra, ...NAV.slice(at)];
 }
 
 const SECTION_BY_ROUTE = {
@@ -103,9 +114,10 @@ const SECTION_TABS = {
   ],
 };
 
-/** Основной раздел для вложенного режима — нужен для подсветки меню. */
+/** Основной раздел для вложенного режима — нужен для подсветки меню. Вкладка с компьютера — сама себе раздел. */
 export function primarySection(routeName) {
-  return SECTION_BY_ROUTE[routeName] || 'dashboard';
+  if (SECTION_BY_ROUTE[routeName]) return SECTION_BY_ROUTE[routeName];
+  return extensionSection(routeName)?.parent === 'english' ? routeName : 'dashboard';
 }
 
 /**
@@ -133,11 +145,14 @@ export function parseRoute(target) {
 /**
  * Возвращает безопасный маршрут из hash. Неизвестные адреса — и старые
  * #/home и #/notes убранных разделов — ведут на обзор английского.
+ * Старый адрес раздела с компьютера (#/center) ведёт туда, куда раздел его перенёс.
  */
 export function routeFromHash(hash, fallback = 'dashboard') {
   const target = String(hash || '').replace(/^#\/?/, '');
   const route = parseRoute(target || fallback);
   route.name = INTERNAL_ROUTE[route.name] || route.name;
+  const alias = extensionAlias(route.name);
+  if (alias) return { name: alias.name, param: alias.param };
   return isRoute(route.name) ? route : parseRoute(fallback);
 }
 

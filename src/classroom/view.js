@@ -72,7 +72,7 @@ export function renderClassroom(state, ui) {
   const unlocked = lesson.id <= state.current;
   const canFinish = !state.finished && state.current===lesson.id && state.canComplete && !pending;
   const help = state.engine === 'mock' ? 'Тестовый режим офиса' : !state.engine ? 'Подключи Claude в разделе «ИИ-офис».' : '';
-  return `<header class="cl-hero"><div><small>Английский</small><h1>Учительская</h1></div>
+  return `<header class="cl-hero"><div><small>Учительская</small><h1>Учителя</h1></div>
     <button data-action="curator" aria-pressed="${state.teacher==='curator'}">Мой план · Куратор</button></header>
     <div class="cl-roster" aria-label="Преподаватели">${portraits(state.teacher)}</div>
     <div class="cl-grid"><div class="cl-main">

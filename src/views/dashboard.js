@@ -24,7 +24,7 @@ export function renderDashboard() {
   const goalPct = Math.min(100, (doneToday / goal) * 100);
   const [topInsight] = insights(state);
   const plan = dailyPlan(state);
-  const classroomLink = extensionSection('classroom') ? '<button class="btn" data-nav="classroom">Продолжить в учительской</button>' : '';
+  const classroomLink = extensionSection('classroom') ? '<button class="btn" data-nav="classroom">Продолжить с учителями</button>' : '';
 
   if (state.onboardingDone !== true) {
     return `

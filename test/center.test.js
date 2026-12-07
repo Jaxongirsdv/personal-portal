@@ -341,6 +341,21 @@ test('HTTP: страницы материалов только из assets', asy
   // %2e%2e адресная строка схлопывает сама — центр такой адрес даже не получает
   assert.notEqual(await (await call('/tools/%2e%2e/secret.txt')).text(), 'вне assets');
   assert.equal((await call('/tools/missing.html')).status, 404);
+  const script = await call('/static/tool-results.js');
+  assert.equal(script.status, 200, 'тренажёры по-прежнему сохраняют результат в задачу');
+  assert.match(await script.text(), /\/api\/center\/tasks\//);
+});
+
+test('HTTP: старый экран центра ведёт во вкладку «Задачи» ИИ-офиса', async () => {
+  for (const contentDir of [content, join(tmp, 'nothing-here')]) {
+    const call = await startCenter({ contentDir, dataDir: join(tmp, 'redirect-data'), env: {} });
+    for (const path of ['/center', '/center/', '/center/index.html']) {
+      const moved = await call(path, { redirect: 'manual' });
+      assert.equal(moved.status, 302, path);
+      assert.equal(moved.headers.get('location'), '/#/office:tasks', path);
+    }
+    assert.equal((await call('/center/app.js')).status, 404, 'прежнего экрана во фрейме больше нет');
+  }
 });
 
 test('HTTP: модули Fieldnote, Астра и личный чат', async () => {

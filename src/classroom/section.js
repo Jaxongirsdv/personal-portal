@@ -78,7 +78,7 @@ export function createClassroomSection() {
       if (!active || version!==generation) return;
       ui.connectionLost=true;
       if (state) notice(error.message);
-      else root.innerHTML=`<section class="cl-panel" role="alert"><h2>Учительская</h2><p>${esc(error.message)}</p><button data-action="reload">Повторить</button></section>`;
+      else root.innerHTML=`<section class="cl-panel" role="alert"><h2>Учителя</h2><p>${esc(error.message)}</p><button data-action="reload">Повторить</button></section>`;
     }
   }
   function change(teacherId, lessonId) {
@@ -203,7 +203,8 @@ export function createClassroomSection() {
     } catch (error) { notice(error.message); }
   });
   return {
-    id:'classroom',icon:'📚',label:'Учительская',render:()=>'',
+    // Вкладка «Учительской» между «Курсом» и «Практикой»; адрес прежний — #/classroom
+    id:'classroom',icon:'🧑‍🏫',label:'Учителя',parent:'english',render:()=>'',
     mount(container) {
       active=true; container.append(root);
       if (!state) root.innerHTML='<p class="cl-wait" role="status">Открываю занятие…</p>';

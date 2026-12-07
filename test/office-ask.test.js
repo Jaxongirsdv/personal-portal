@@ -1,4 +1,4 @@
-// Ответ модели для раздела «Английский»: проверка запроса, разбор ответа и тестовые ответы.
+// Ответ модели для раздела «Учительская»: проверка запроса, разбор ответа и тестовые ответы.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { askError, askSystem, parseAnswer, mockAnswer } from '../server/ask.js';

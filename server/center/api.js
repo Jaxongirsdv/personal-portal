@@ -1,6 +1,7 @@
-// «Рабочий центр» как раздел портала: задачи, материалы, импортированные файлы и модули.
+// «Рабочий центр» — данные вкладок «Задачи», «Материалы» и «Инструменты» ИИ-офиса:
+// задачи, материалы, импортированные файлы и модули. Экран рисует сам офис (src/office/work.js).
 //
-//   /center/…               — экран центра (server/center/ui), портал показывает его во фрейме
+//   /center                 — старый адрес экрана центра, ведёт во вкладку «Задачи» офиса
 //   /api/center/…           — состояние, каталог, задачи, результаты, резервная копия
 //   /api/library/…          — импортированные файлы материалов
 //   /api/modules/…          — действия встроенных модулей (Fieldnote, Астра, ИИ-чат, практика B1)
@@ -16,7 +17,9 @@ import { entries, filePath, getFile, kind, MAX_FILE, preview, putFile, sha256 } 
 import { createModules } from './modules.js';
 import { CenterStore, ID, RequestError } from './store.js';
 
-const UI_DIR = join(dirname(fileURLToPath(import.meta.url)), 'ui');
+// Общий скрипт тренажёров: страницы инструментов подключают его по /static/tool-results.js
+const STATIC_DIR = join(dirname(fileURLToPath(import.meta.url)), 'static');
+const OFFICE_TASKS = '/#/office:tasks';
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml',
   '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.csv': 'text/csv', '.md': 'text/markdown',
@@ -158,9 +161,14 @@ export function createCenter({ contentDir, dataDir, json, readJson, ollama, fetc
     const p = url.pathname;
     const read = ['GET', 'HEAD'].includes(req.method);
     if (p === '/api/center/status') return json(res, 200, { available: available() }), true;
-    const isCenter = p === '/center' || p.startsWith('/center/') || p.startsWith('/api/center/') ||
-      p.startsWith('/api/library/') || p.startsWith('/api/modules/') || p.startsWith('/tools/') ||
-      p === '/static/tool-results.js';
+    // Экран центра переехал в ИИ-офис: старые закладки открывают его задачи, а прежних файлов экрана нет
+    if (p === '/center' || p.startsWith('/center/')) {
+      if (read && ['/center', '/center/', '/center/index.html'].includes(p)) res.writeHead(302, { Location: OFFICE_TASKS, ...NO_STORE }).end();
+      else json(res, 404, { error: 'Рабочий центр теперь во вкладках ИИ-офиса.' });
+      return true;
+    }
+    const isCenter = p.startsWith('/api/center/') || p.startsWith('/api/library/') || p.startsWith('/api/modules/') ||
+      p.startsWith('/tools/') || p === '/static/tool-results.js';
     if (!isCenter) return false;
     if (!available()) {
       if (p.startsWith('/api/')) json(res, 404, { error: 'Рабочий центр не найден на этом компьютере.' });
@@ -168,12 +176,10 @@ export function createCenter({ contentDir, dataDir, json, readJson, ollama, fetc
       return true;
     }
     try {
-      if (p === '/center' && read) return res.writeHead(302, { Location: '/center/' }).end(), true;
-      if (read && (p.startsWith('/center/') || p === '/static/tool-results.js' || p.startsWith('/tools/'))) {
+      if (read && (p === '/static/tool-results.js' || p.startsWith('/tools/'))) {
         let rel;
-        try { rel = decodeURIComponent(p.replace(/^\/(center|static|tools)\//, '')); } catch { rel = ''; }
-        const base = p.startsWith('/tools/') ? join(content, 'assets') : UI_DIR;
-        if (p.startsWith('/center/') && rel === '') rel = 'index.html';
+        try { rel = decodeURIComponent(p.replace(/^\/(static|tools)\//, '')); } catch { rel = ''; }
+        const base = p.startsWith('/tools/') ? join(content, 'assets') : STATIC_DIR;
         if (!serveFile(res, base, rel)) json(res, 404, { error: 'Файл не найден.' });
         return true;
       }

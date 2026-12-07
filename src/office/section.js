@@ -1,19 +1,42 @@
-// «ИИ-офис» — раздел «Личного портала».
+// «ИИ-офис» — раздел «Личного портала»: задачи, материалы, команда агентов и инструменты.
 //
 // Портал перерисовывает страницу целиком при каждом переходе, а лента агентов живая:
 // в неё идёт поток событий с сервера. Поэтому весь раздел — один постоянный элемент.
 // Портал при отрисовке только отводит ему место (mount), и поток, лента и набранный
 // текст переживают перерисовку.
+//
+// Вкладка — в адресе: #/office:tasks, :materials, :team, :tools. Поручение команды
+// открывается по своему номеру (#/office:<id>) во вкладке «Команда». «Задачи»,
+// «Материалы» и «Инструменты» — бывший «Рабочий центр» (work.js): они есть, только
+// когда на компьютере лежит его содержимое.
 import { md } from './md.js';
+import { centerAvailable, createWork } from './work.js';
 
 let portal = null; // что даёт портал: navigate, routeHash, englishSummary, esc
 let root = null; // постоянный элемент раздела
 let TEAM = {};
 let CAPS = {};
-let projects = []; // список проектов: колонка слева
+let projects = []; // поручения команды: колонка слева и поиск
 let reachable = true; // отвечает ли сервер: он может остановиться, пока портал открыт
 let current = null; // { id, es, msgs: Map, project, result }
-let routeParam = null; // проект из адреса: после «Проверить снова» открывается он же
+let routeParam = null; // вкладка или поручение из адреса: после «Проверить снова» открывается то же
+let work = null; // задачи, материалы и инструменты; null — содержимого центра на компьютере нет
+let query = ''; // поиск по офису
+
+const TABS = [
+  { id: 'tasks', icon: '✅', label: 'Задачи', center: true },
+  { id: 'materials', icon: '📚', label: 'Материалы', center: true },
+  { id: 'team', icon: '🤖', label: 'Команда' },
+  { id: 'tools', icon: '🧰', label: 'Инструменты', center: true },
+];
+const tabs = () => TABS.filter((t) => !t.center || work);
+
+/** Вкладка по адресу. Чужое имя — номер поручения, оно во вкладке «Команда». */
+function tabFor(param) {
+  if (tabs().some((t) => t.id === param)) return param;
+  if (param && !TABS.some((t) => t.id === param)) return 'team';
+  return work ? 'tasks' : 'team';
+}
 
 const $ = (name) => root.querySelector(`[data-o="${name}"]`);
 const SHARE_ENGLISH_KEY = 'aiOffice.shareEnglish';
@@ -82,24 +105,37 @@ function actSummary(list) {
 const when = (ts) => new Date(ts).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 const MARKUP = `
-  <header class="office-head">
-    <div>
-      <h1>ИИ-офис</h1>
-      <p class="subtitle office-engine" data-o="engine"></p>
-    </div>
-    <button class="btn btn-primary" data-o="new">+ Новая задача</button>
-  </header>
+  <nav class="subnav office-nav" data-o="nav" aria-label="ИИ-офис" hidden>
+    <div class="subnav__tabs" data-o="tabs"></div>
+    <label class="office-search">
+      <span aria-hidden="true">🔎</span>
+      <input type="search" data-o="search" placeholder="Найти задачу, материал или поручение" aria-label="Поиск по офису" autocomplete="off">
+      <kbd>Ctrl K</kbd>
+    </label>
+  </nav>
 
   <section class="card card--still office-down" data-o="down" hidden>
-    <h2>Сервер ИИ-офиса не отвечает</h2>
-    <p>Сервер остановился, а агентам он нужен.
-      Запустите его в папке портала командой <code>npm start</code>.</p>
+    <h2>Сервер портала не отвечает</h2>
+    <p>Сервер остановился, а офису он нужен: агентам, задачам и материалам.
+      Запустите «Открыть портал.cmd» или команду <code>npm start</code> в папке портала.</p>
     <button class="btn" data-o="retry">Проверить снова</button>
   </section>
 
+  <div data-o="main">
+  <div data-o="work" hidden></div>
+
+  <div data-o="teamPane">
+  <header class="office-head">
+    <div>
+      <h1>Команда</h1>
+      <p class="subtitle office-engine" data-o="engine"></p>
+    </div>
+    <button class="btn btn-primary" data-o="new">+ Новое поручение</button>
+  </header>
+
   <div class="office" data-o="body">
     <aside class="office-side">
-      <h3 class="office-subhead">Проекты</h3>
+      <h3 class="office-subhead">Поручения</h3>
       <ul class="office-history" data-o="history"></ul>
       <details class="office-team" open>
         <summary class="office-subhead">Команда</summary>
@@ -123,9 +159,9 @@ const MARKUP = `
       </section>
 
       <section class="card card--still office-compose" data-o="compose">
-        <h2>Какую задачу поставить команде?</h2>
+        <h2>Какое поручение дать команде?</h2>
         <form data-o="taskForm">
-          <textarea class="text-input" data-o="taskInput" rows="4" aria-label="Задача для команды"
+          <textarea class="text-input" data-o="taskInput" rows="4" aria-label="Поручение для команды"
             placeholder="Например: сравнить три CRM для малого бизнеса и посчитать стоимость на год — или составить план занятий английским на неделю"></textarea>
           <div class="office-modes" role="radiogroup" aria-label="Режим работы">
             <label class="office-mode"><input type="radio" name="office-mode" value="quick">
@@ -187,6 +223,8 @@ const MARKUP = `
         </div>
       </section>
     </div>
+  </div>
+  </div>
   </div>`;
 
 // ---------- Раздел для портала ----------
@@ -199,15 +237,26 @@ export async function createOfficeSection(portalApi) {
   portal = portalApi;
   build();
   if (!(await connect())) return null;
+  // Задачи, материалы и инструменты — только там, где лежит содержимое центра
+  if (await centerAvailable()) {
+    work = createWork(portal);
+    $('work').append(work.el);
+    void work.load();
+  }
+  renderTabs(null);
   await loadProjects();
   return {
     id: 'office',
     icon: '🤖',
     label: 'ИИ-офис',
+    // Старая закладка «Рабочего центра» открывает задачи
+    aliases: work ? { center: 'tasks' } : {},
     // Разметку держим сами: экран — постоянный элемент, который mount ставит на место
     render: () => '',
     mount(container, param) {
       container.append(root);
+      // Переход в другую вкладку или к поручению закрывает поиск; перерисовка портала — нет
+      if (param !== routeParam) clearSearch();
       routeParam = param;
       if (reachable) showRoute(param);
       // Пока ждём сервер, могли уйти в другой раздел: тогда показывать нечего
@@ -216,18 +265,59 @@ export async function createOfficeSection(portalApi) {
     unmount() {
       current?.es?.close();
       current = null;
+      work?.close();
     },
   };
 }
 
 function showRoute(param) {
-  if (param) {
+  $('nav').hidden = !work;
+  if (query) {
+    showSearch();
+    return;
+  }
+  const tab = tabFor(param);
+  renderTabs(tab);
+  $('work').hidden = tab === 'team';
+  $('teamPane').hidden = tab !== 'team';
+  if (tab !== 'team') {
+    // Лента агентов живая только на своей вкладке
+    current?.es?.close();
+    current = null;
+    work.show(tab);
+    return;
+  }
+  if (param && param !== 'team') {
     if (current?.id !== param) openProject(param);
     else renderHistory();
   } else {
     showCompose();
   }
   loadHistory();
+}
+
+function renderTabs(active) {
+  $('tabs').innerHTML = tabs().map((t) => {
+    const on = t.id === active;
+    return `<button class="subnav__tab${on ? ' active' : ''}" data-tab="${t.id}"${on ? ' aria-current="page"' : ''}>
+      <span aria-hidden="true">${t.icon}</span><span>${t.label}</span>
+    </button>`;
+  }).join('');
+}
+
+/** Поиск по задачам, материалам и поручениям: вместо вкладки — результаты. */
+function showSearch() {
+  renderTabs(null);
+  current?.es?.close();
+  current = null;
+  $('teamPane').hidden = true;
+  $('work').hidden = false;
+  work.search(query, projects);
+}
+
+function clearSearch() {
+  query = '';
+  $('search').value = '';
 }
 
 // ---------- Подключение ----------
@@ -244,8 +334,8 @@ async function connect() {
     reachable = false;
   }
   $('down').hidden = reachable;
-  $('body').hidden = !reachable;
-  $('new').hidden = !reachable;
+  $('main').hidden = !reachable;
+  $('nav').hidden = !reachable || !work;
   $('engine').hidden = !reachable; // без сервера строка о движке была бы старой
   return reachable;
 }
@@ -269,9 +359,34 @@ function build() {
     });
   }
 
-  $('new').addEventListener('click', () => portal.navigate('office'));
+  $('new').addEventListener('click', () => portal.navigate('office:team'));
   $('retry').addEventListener('click', async () => {
     if (await connect()) showRoute(routeParam);
+  });
+
+  // Вкладки офиса: адрес меняет портал, а экран рисует showRoute
+  $('tabs').addEventListener('click', (e) => {
+    const tab = e.target.closest('[data-tab]');
+    if (!tab) return;
+    clearSearch();
+    portal.navigate(`office:${tab.dataset.tab}`);
+  });
+  $('search').addEventListener('input', () => {
+    query = $('search').value.trim().toLocaleLowerCase('ru');
+    showRoute(routeParam);
+  });
+  $('search').addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !$('search').value) return;
+    clearSearch();
+    showRoute(routeParam);
+  });
+  // Ctrl+K — поиск, в любой раскладке
+  document.addEventListener('keydown', (e) => {
+    if (!work || !root.isConnected || $('nav').hidden || !(e.ctrlKey || e.metaKey) || e.code !== 'KeyK') return;
+    if (document.querySelector('dialog[open]')) return;
+    e.preventDefault();
+    $('search').focus();
+    $('search').select();
   });
   $('keyForm').addEventListener('submit', async (e) => {
     e.preventDefault();

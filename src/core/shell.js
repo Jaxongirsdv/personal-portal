@@ -1,12 +1,12 @@
 /**
- * Общий каркас портала: главное меню и меню английского.
+ * Общий каркас портала: главное меню и меню «Учительской» (английского).
  *
  * Разметка собирается здесь, а не в main.js, чтобы её можно было проверить
  * тестами без браузера.
  *
  * Уровней навигации не больше трёх, и каждый живёт в своём месте:
  *   1. разделы портала — боковая панель, на телефоне нижняя;
- *   2. экраны английского — вкладки над содержимым, рядом выбор программы;
+ *   2. экраны «Учительской» — вкладки над содержимым, рядом выбор программы;
  *   3. режимы внутри «Курса» и «Практики» — маленькие вкладки под ними.
  */
 import { SETTINGS, appHome, menuApps } from './apps.js';
@@ -43,18 +43,19 @@ function renderSectionTabs(routeName) {
   </nav>`;
 }
 
-/** Меню английского: экраны выбранной программы и переключатель программ. */
+/** Меню «Учительской»: экраны выбранной программы и переключатель программ. */
 export function renderEnglishNav({ routeName, activeProgram, due = 0 }) {
   const activeSection = primarySection(routeName);
   const exam = activeProgram === 'exam';
+  // Вкладки с компьютера подписывает локальный сервер — экранируем, как в главном меню
   const tabs = navigationForProgram(activeProgram).map((item) => {
     const active = item.id === activeSection;
-    return `<button class="subnav__tab${active ? ' active' : ''}" data-nav="${item.id}"${active ? ' aria-current="page"' : ''}>
-      <span aria-hidden="true">${item.icon}</span><span>${item.label}</span>${item.id === 'review' ? badge(due) : ''}
+    return `<button class="subnav__tab${active ? ' active' : ''}" data-nav="${esc(item.id)}"${active ? ' aria-current="page"' : ''}>
+      <span aria-hidden="true">${esc(item.icon)}</span><span>${esc(item.label)}</span>${item.id === 'review' ? badge(due) : ''}
     </button>`;
   }).join('');
 
-  return `<nav class="subnav" aria-label="Английский">
+  return `<nav class="subnav" aria-label="Учительская">
       <div class="subnav__tabs">${tabs}</div>
       <div class="program-switcher" role="group" aria-label="Программа обучения">
         <button class="${exam ? '' : 'active'}" data-program="foundation" aria-pressed="${!exam}">База</button>

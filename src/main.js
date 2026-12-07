@@ -21,7 +21,7 @@ import { renderRoute } from './core/render-route.js';
 import { extensionSection, loadExtensions, registerSection } from './core/extensions.js';
 import { registerAiProvider } from './core/ai.js';
 import { englishSummary } from './core/english-summary.js';
-import { appById, appForRoute, appHome } from './core/apps.js';
+import { APPS, appById, appForRoute, appHome } from './core/apps.js';
 import { renderEnglishNav, renderMainMenu } from './core/shell.js';
 import {
   handleSettingChange,
@@ -844,7 +844,8 @@ window.addEventListener('hashchange', () => {
  * раздел строит сам, а в данные портала попадает через эти функции.
  */
 const portalApi = Object.freeze({
-  registerSection: (section) => registerSection(section, { reserved: isBuiltInRoute }),
+  // Вкладкой раздел встаёт только во встроенный раздел: учителя — в «Учительскую»
+  registerSection: (section) => registerSection(section, { reserved: isBuiltInRoute, parents: APPS.map((item) => item.id) }),
   // Модель без ключа для письма и разговора: отвечает сервер этого компьютера
   registerAiProvider: (provider) => registerAiProvider(provider),
   // Короткая сводка учёбы для преподавателя в ИИ-офисе. Офис отправляет её, только если отметить галочку

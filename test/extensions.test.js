@@ -18,9 +18,11 @@ globalThis.localStorage = {
 const { isLocalHost, registerSection, extensionSections, extensionSection, resetExtensions, loadExtensions } = await import(
   '../src/core/extensions.js'
 );
-const { isBuiltInRoute, routeFromHash, routeHash } = await import('../src/core/navigation.js');
+const { EXAM_NAV, isBuiltInRoute, navigationForProgram, primarySection, programForRoute, routeFromHash, routeHash } = await import(
+  '../src/core/navigation.js'
+);
 const { APPS, appForRoute, appHome, menuApps } = await import('../src/core/apps.js');
-const { renderMainMenu } = await import('../src/core/shell.js');
+const { renderEnglishNav, renderMainMenu } = await import('../src/core/shell.js');
 const { renderRoute } = await import('../src/core/render-route.js');
 
 const office = (fields = {}) => ({ id: 'office', icon: '🤖', label: 'ИИ-офис', render: () => '<p>офис</p>', ...fields });
@@ -141,6 +143,48 @@ test('раздел появляется в меню после встроенн�
   assert.match(html, /data-nav="office"[^>]*aria-current="page"|aria-current="page"[^>]*data-nav="office"/);
   assert.ok(html.includes('&lt;b&gt;ИИ&lt;/b&gt;-офис'));
   assert.ok(!html.includes('<b>ИИ</b>'));
+});
+
+test('учителя — вкладка «Учительской» между «Курсом» и «Практикой», а не пункт меню', () => {
+  resetExtensions();
+  const teachers = { id: 'classroom', icon: '🧑‍🏫', label: 'Учителя', parent: 'english', render: () => '' };
+  const parents = { ...reserved, parents: APPS.map((app) => app.id) };
+  assert.throws(() => registerSection(teachers, reserved), /вкладкой/, 'хозяина вкладки называет портал');
+  assert.throws(() => registerSection({ ...teachers, parent: 'office' }, parents), /вкладкой/, 'только во встроенный раздел');
+  registerSection(teachers, parents);
+  registerSection(office(), parents);
+
+  assert.deepEqual(menuApps().map((app) => app.id), [...APPS.map((app) => app.id), 'office']);
+  assert.deepEqual(routeFromHash('#/classroom'), { name: 'classroom', param: null }, 'старая закладка открывается');
+  assert.equal(appForRoute('classroom'), 'english');
+  assert.equal(primarySection('classroom'), 'classroom');
+  assert.equal(programForRoute('classroom', 'exam'), 'foundation', 'уроки учителей идут по базовому курсу');
+  assert.deepEqual(
+    navigationForProgram('foundation').map((item) => item.id),
+    ['dashboard', 'roadmap', 'classroom', 'review', 'vocab', 'progress'],
+  );
+  assert.equal(navigationForProgram('exam'), EXAM_NAV);
+
+  const tabs = renderEnglishNav({ routeName: 'classroom', activeProgram: 'foundation' });
+  assert.match(tabs, /class="subnav__tab active" data-nav="classroom" aria-current="page"/);
+  const menu = renderMainMenu({ activeApp: appForRoute('classroom'), activeProgram: 'foundation' });
+  assert.match(menu, /data-nav="dashboard" aria-current="page"/, 'в главном меню подсвечена «Учительская»');
+  assert.ok(!menu.includes('data-nav="classroom"'));
+});
+
+test('старый адрес раздела ведёт туда, куда раздел его перенёс', () => {
+  resetExtensions();
+  assert.equal(routeFromHash('#/center').name, 'dashboard', 'без раздела — обзор английского');
+  registerSection(office({ aliases: { center: 'tasks' } }), reserved);
+
+  assert.deepEqual(routeFromHash('#/center'), { name: 'office', param: 'tasks' });
+  assert.deepEqual(routeFromHash('#/center:old'), { name: 'office', param: 'tasks' });
+  assert.equal(appForRoute('center'), 'english', 'сам старый адрес в меню не живёт');
+  assert.throws(() => registerSection(office({ id: 'center' }), reserved), /не подключить/, 'имя старого адреса занято');
+  for (const aliases of [{ settings: '' }, { office: 'x' }, { 'Bad Name': '' }, { other: 'не/параметр' }]) {
+    resetExtensions();
+    assert.throws(() => registerSection(office({ aliases }), reserved), /не подключить/, JSON.stringify(aliases));
+  }
 });
 
 test('экран раздела оборачивается контейнером, а сломанный не роняет портал', () => {

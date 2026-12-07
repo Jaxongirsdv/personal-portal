@@ -170,7 +170,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
  */
 .page-top { display: grid; gap: 12px; margin: -26px 0 28px; }
 
-.subnav { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+/* Не хватает места — переключатель программы уходит на вторую строку, а вкладки остаются видны целиком */
+.subnav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
 .subnav__tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; }
 .subnav__tab { position: relative; display: flex; align-items: center; gap: 7px; padding: 8px 12px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); font-size: 13px; font-weight: 650; line-height: 1.15; white-space: nowrap; transition: background .12s, color .12s; }
 .subnav__tab > span:first-child { font-size: 15px; line-height: 1; }
