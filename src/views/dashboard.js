@@ -6,6 +6,8 @@ import { nextCurriculumStep } from '../core/curriculum-progress.js';
 import { insights } from '../core/analytics.js';
 import { dailyPlan } from '../core/daily-plan.js';
 import { esc, progressBar, plural } from '../core/ui.js';
+// new URL вместо import: так картинку понимает и Vite при сборке, и Node в тестах
+const ollieAvatar = new URL('../assets/ollie-avatar.svg', import.meta.url).href;
 
 export function renderDashboard() {
   const state = loadState();
@@ -25,9 +27,17 @@ export function renderDashboard() {
   if (state.onboardingDone !== true) {
     return `
       <section class="onboarding card">
-        <div class="onboarding__eyebrow">ENGLISH PORTAL · ТВОЙ ЛИЧНЫЙ ТРЕНЕР</div>
-        <h1>Английский без перегруза</h1>
-        <p class="subtitle">Короткие уроки, умные повторения и практика каждый день. Начнём с первого шага и постепенно дойдём до уверенного общения.</p>
+        <div class="onboarding__hero">
+          <div>
+            <div class="onboarding__eyebrow">ENGLISH PORTAL · ТВОЙ ЛИЧНЫЙ ТРЕНЕР</div>
+            <h1>Английский без перегруза</h1>
+            <p class="subtitle">Короткие уроки, умные повторения и практика каждый день. Начнём с первого шага и постепенно дойдём до уверенного общения.</p>
+          </div>
+          <div class="onboarding__mascot">
+            <div class="onboarding__speech" lang="en">Hi, I'm Ollie!</div>
+            <img src="${ollieAvatar}" alt="Олли — дружелюбный совёнок-наставник" />
+          </div>
+        </div>
         <div class="onboarding__steps">
           <div><strong>01</strong><span>Изучай уроки по уровням</span></div>
           <div><strong>02</strong><span>Закрепляй слова повторениями</span></div>
@@ -44,7 +54,10 @@ export function renderDashboard() {
         <h1>Продолжаем движение</h1>
         <p class="subtitle">Один главный шаг, немного повторения и стабильный ритм.</p>
       </div>
-      <div class="dashboard-streak"><strong>${state.streak}</strong><span>${plural(state.streak, 'день', 'дня', 'дней').replace(/^\d+\s/, '')} подряд</span></div>
+      <div class="dashboard-welcome__side">
+        <div class="dashboard-welcome__mascot"><img src="${ollieAvatar}" alt="Олли, совёнок-наставник" /><span lang="en">Hi!</span></div>
+        <div class="dashboard-streak"><strong>${state.streak}</strong><span>${plural(state.streak, 'день', 'дня', 'дней').replace(/^\d+\s/, '')} подряд</span></div>
+      </div>
     </header>
 
     <section class="daily-plan mb-4" aria-label="План на сегодня">

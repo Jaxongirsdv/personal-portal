@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" role="img" aria-labelledby="title">
+  <title id="title">Олли — совёнок-наставник</title>
+  <circle cx="160" cy="160" r="154" fill="#f2e7d9"/>
+  <ellipse cx="160" cy="282" rx="91" ry="15" fill="#123735" opacity=".12"/>
+  <path d="M83 91 72 42l52 31m113 18 11-49-52 31" fill="#2f8f83" stroke="#123735" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M67 166c0-62 39-108 93-108s93 46 93 108v76c0 23-19 42-42 42h-102c-23 0-42-19-42-42z" fill="#2f8f83" stroke="#123735" stroke-width="8"/>
+  <path d="M75 190c-22-6-34-1-39 13-5 15 8 27 35 29m174-42c22-6 34-1 39 13 5 15-8 27-35 29" fill="#398f82" stroke="#123735" stroke-width="8" stroke-linecap="round"/>
+  <path d="M93 143c0-42 27-72 67-72s67 30 67 72c0 37-27 62-67 62s-67-25-67-62" fill="#fff9ee"/>
+  <ellipse cx="132" cy="139" rx="23" ry="27" fill="#fff"/>
+  <ellipse cx="188" cy="139" rx="23" ry="27" fill="#fff"/>
+  <circle cx="136" cy="143" r="11" fill="#123735"/>
+  <circle cx="184" cy="143" r="11" fill="#123735"/>
+  <circle cx="140" cy="139" r="3.5" fill="#fff"/>
+  <circle cx="188" cy="139" r="3.5" fill="#fff"/>
+  <path d="m150 164 10-13 10 13-10 13z" fill="#e56f51" stroke="#123735" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M117 184c-8 7-17 7-24 2m110-2c8 7 17 7 24 2" fill="none" stroke="#e8a18a" stroke-width="6" stroke-linecap="round"/>
+  <path d="M111 215c13 9 29 14 49 14s36-5 49-14v27c0 12-10 22-22 22h-54c-12 0-22-10-22-22z" fill="#fff2df"/>
+  <path d="M112 240c17-11 33-11 48 0 15-11 31-11 48 0v30c-17-10-33-10-48 0-15-10-31-10-48 0z" fill="#fff9ee" stroke="#123735" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M160 240v30" stroke="#e56f51" stroke-width="4"/>
+  <path d="m135 249 13 5m37-5-13 5" stroke="#d8cfc0" stroke-width="3" stroke-linecap="round"/>
+  <path d="M127 279v5m66-5v5" stroke="#e56f51" stroke-width="8" stroke-linecap="round"/>
+  <path d="m49 103 4 10 10 4-10 4-4 10-4-10-10-4 10-4zm222 73 3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#e56f51"/>
+</svg>
