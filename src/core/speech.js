@@ -50,11 +50,12 @@ export function hasEnglishVoice() {
 }
 
 /** Произносит английский текст. rate — скорость (0.5–1.5). */
-export function speak(text, { rate } = {}) {
+export function speak(text, { rate, voiceIndex } = {}) {
   if (!isSupported() || !text) return;
   speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
-  const voice = ensureVoice();
+  const englishVoices = Number.isInteger(voiceIndex) ? speechSynthesis.getVoices().filter(v => /^en\b/i.test(v.lang)) : [];
+  const voice = englishVoices.length ? englishVoices[voiceIndex % englishVoices.length] : ensureVoice();
   if (voice) utter.voice = voice;
   utter.lang = voice?.lang || 'en-US';
   utter.rate = rate ?? loadState().settings.voiceRate ?? 0.9;

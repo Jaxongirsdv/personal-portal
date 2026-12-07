@@ -129,40 +129,48 @@ const ASK_TIMEOUT_MS = 2 * 60 * 1000;
 const ASK_PARALLEL = 2;
 let asking = 0;
 
-async function answer(req, res) {
-  const { value, tooBig } = await readJson(req, ASK_MAX_BYTES);
-  if (tooBig) return json(res, 413, { error: 'Слишком большой запрос для офиса.' });
-  const problem = askError(value);
-  if (problem) return json(res, 400, { error: problem });
+async function askEnglish(value, signal) {
   const engine = await engineName();
   if (!engine) {
-    return json(res, 503, { error: 'Офис не подключён к Claude: выполните в терминале claude auth login или добавьте ключ API в разделе «ИИ-офис».' });
+    throw Object.assign(new Error('Офис не подключён к Claude: выполните в терминале claude auth login или добавьте ключ API в разделе «ИИ-офис».'), { status: 503 });
   }
-  if (asking >= ASK_PARALLEL) return json(res, 429, { error: 'Офис уже отвечает на другие запросы. Попробуйте через минуту.' });
-
+  if (asking >= ASK_PARALLEL) throw Object.assign(new Error('Офис уже отвечает на другие запросы. Попробуйте через минуту.'), { status: 429 });
   asking++;
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), ASK_TIMEOUT_MS);
-  // Страницу закрыли, не дождавшись ответа, — Claude можно остановить
-  res.on('close', () => { if (!res.writableFinished) abort.abort(); });
+  const timeout = AbortSignal.timeout(ASK_TIMEOUT_MS);
+  const activeSignal = signal ? AbortSignal.any([signal,timeout]) : timeout;
   try {
     const { system, prompt, schema, required } = value;
     if (engine === 'mock') {
       await new Promise((r) => setTimeout(r, 400));
-      return json(res, 200, { answer: mockAnswer(schema) });
+      return mockAnswer(schema);
     }
     const raw = await ask({
       system: askSystem(system, schema, required), prompt, model: ASK_MODEL,
-      tools: [], cwd: PROJECTS, maxTokens: 8000, signal: abort.signal,
+      tools: [], cwd: PROJECTS, maxTokens: 8000, signal: activeSignal,
     });
-    return json(res, 200, { answer: parseAnswer(raw, schema, required) });
+    return parseAnswer(raw, schema, required);
   } catch (e) {
-    return json(res, 502, { error: abort.signal.aborted ? 'Claude не ответил за две минуты. Попробуйте ещё раз.' : e.message });
+    if (/OAuth access token has expired|Failed to authenticate.*401/i.test(e.message)) {
+      throw Object.assign(new Error('Вход в Claude истёк. Выполни claude auth login в PowerShell, затем нажми «Повторить» у своей реплики.'), { status: 503 });
+    }
+    throw Object.assign(new Error(timeout.aborted ? 'Claude не ответил за две минуты. Попробуйте ещё раз.' : e.message), { status: 502 });
   } finally {
-    clearTimeout(timer);
     asking--;
   }
 }
+
+async function answer(req, res) {
+  const { value, tooBig } = await readJson(req, ASK_MAX_BYTES);
+  if (tooBig) return json(res, 413, { error: 'Слишком большой запрос для офиса.' });
+  const invalid = askError(value);
+  if (invalid) return json(res, 400, { error: invalid });
+  const abort = new AbortController();
+  res.on('close', () => { if (!res.writableFinished) abort.abort(); });
+  try { return json(res, 200, { answer: await askEnglish(value, abort.signal) }); }
+  catch (e) { return json(res, e.status || 502, { error: e.message }); }
+}
+
+let classroom;
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -222,6 +230,14 @@ http.createServer(async (req, res) => {
       return json(res, 200, { engine, caps: engineCaps(engine) });
     }
     if (p === '/api/ask' && req.method === 'POST') return await answer(req, res);
+    if (p.startsWith('/api/classroom/')) {
+      const { handleClassroom } = await import('./classroom-api.js');
+      classroom ??= handleClassroom({
+        dir: process.env.CLASSROOM_DATA || join(PROJECTS, 'classroom'),
+        askEnglish, engineName, json, readJson,
+      });
+      return await classroom(req, res, url);
+    }
     if (p === '/api/projects' && req.method === 'GET') {
       const list = projectIds().map((id) => {
         const pr = live.get(id)?.project || load(id);

@@ -5,6 +5,7 @@ import { CURRICULUM, allLessons } from '../data/curriculum.js';
 import { nextCurriculumStep } from '../core/curriculum-progress.js';
 import { insights } from '../core/analytics.js';
 import { dailyPlan } from '../core/daily-plan.js';
+import { extensionSection } from '../core/extensions.js';
 import { esc, progressBar, plural } from '../core/ui.js';
 
 export function renderDashboard() {
@@ -21,6 +22,7 @@ export function renderDashboard() {
   const goalPct = Math.min(100, (doneToday / goal) * 100);
   const [topInsight] = insights(state);
   const plan = dailyPlan(state);
+  const classroomLink = extensionSection('classroom') ? '<button class="btn" data-nav="classroom">Продолжить в учительской</button>' : '';
 
   if (state.onboardingDone !== true) {
     return `
@@ -34,6 +36,7 @@ export function renderDashboard() {
           <div><strong>03</strong><span>Тренируй слух, речь и письмо</span></div>
         </div>
         <button class="btn btn-primary btn-lg" data-onboarding-start>Начать обучение <span aria-hidden="true">→</span></button>
+        ${classroomLink}
       </section>`;
   }
 
@@ -46,6 +49,7 @@ export function renderDashboard() {
       </div>
       <div class="dashboard-streak"><strong>${state.streak}</strong><span>${plural(state.streak, 'день', 'дня', 'дней').replace(/^\d+\s/, '')} подряд</span></div>
     </header>
+    ${classroomLink}
 
     <section class="daily-plan mb-4" aria-label="План на сегодня">
       <div class="dashboard-section-head"><div><div class="dashboard-kicker">ПЛАН НА СЕГОДНЯ</div><h2>Три понятных шага</h2></div><span>сначала важное</span></div>
