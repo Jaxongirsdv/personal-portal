@@ -6,6 +6,7 @@
 import './section.css';
 import { createOfficeSection } from './section.js';
 import { officeAiProvider } from './english.js';
+import { createClassroomSection } from '../classroom/section.js';
 
 export default async function register(portal) {
   const section = await createOfficeSection(portal);
@@ -13,4 +14,5 @@ export default async function register(portal) {
   // Модель — первой: если раздел не подключится, английскому он не нужен
   portal.registerAiProvider(officeAiProvider);
   portal.registerSection(section);
+  portal.registerSection(createClassroomSection());
 }
