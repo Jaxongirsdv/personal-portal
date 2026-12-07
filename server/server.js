@@ -171,6 +171,9 @@ async function answer(req, res) {
 }
 
 let classroom;
+let center;
+const CENTER_DIR = resolve(process.env.CENTER_DIR || join(ROOT, '..', '..', 'work-center'));
+const CENTER_PATHS = /^\/(center(\/|$)|api\/(center|library|modules)\/|tools\/|static\/tool-results\.js$)/;
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
@@ -237,6 +240,12 @@ http.createServer(async (req, res) => {
         askEnglish, engineName, json, readJson,
       });
       return await classroom(req, res, url);
+    }
+    // «Рабочий центр»: его материалы личные и лежат вне портала (CENTER_DIR), данные — в CENTER_DATA
+    if (CENTER_PATHS.test(p)) {
+      const { createCenter } = await import('./center/api.js');
+      center ??= createCenter({ contentDir: CENTER_DIR, dataDir: process.env.CENTER_DATA, json, readJson });
+      if (await center(req, res, url)) return;
     }
     if (p === '/api/projects' && req.method === 'GET') {
       const list = projectIds().map((id) => {

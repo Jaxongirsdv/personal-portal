@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#17352f">
+  <title>Рабочий центр</title>
+  <link rel="stylesheet" href="/center/app.css">
+  <script src="/center/app.js" defer></script>
+  <script src="/center/library.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">К содержимому</a>
+  <div class="shell">
+    <div class="body">
+      <header class="topbar">
+        <div class="breadcrumbs"><span>Рабочий центр</span><span aria-hidden="true">/</span><strong id="crumb">Проекты</strong></div>
+        <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="Найти задачу или проект" aria-label="Найти задачу или проект"><kbd>Ctrl K</kbd></label>
+        <button class="backup-btn" id="backup-action" type="button"><span data-icon="archive"></span><span>Резервная копия</span></button>
+      </header>
+      <main id="main" tabindex="-1"><p class="loading">Загружаем рабочее пространство…</p></main>
+    </div>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-title"><div id="modal-content"></div></dialog>
+  <dialog id="module-dialog" aria-labelledby="module-title"><div id="module-body"></div></dialog>
+  <div id="notice" role="status" aria-live="polite"></div>
+</body>
+</html>

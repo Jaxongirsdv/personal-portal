@@ -1,6 +1,7 @@
-// Открывает ИИ-офис одним действием (его вызывает «Открыть ИИ-офис.cmd»).
+// Открывает портал со всеми разделами этого компьютера — английским, ИИ-офисом, «Учительской»
+// и «Рабочим центром» — одним действием (его вызывает «Открыть портал.cmd»).
 // Сервер уже работает — просто открываем браузер. Нет — собираем портал,
-// запускаем сервер офиса в этом окне и открываем браузер, когда он готов.
+// запускаем сервер в этом окне и открываем браузер, когда он готов.
 // Флаг --no-browser — для проверки без открытия браузера.
 import { spawn, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -9,10 +10,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const PORT = 3300;
-const address = `http://localhost:${PORT}/#/office`;
+const address = `http://localhost:${PORT}/`;
 const noBrowser = process.argv.includes('--no-browser');
 
-/** true — офис отвечает, false — порт свободен; ошибка — порт занят чем-то другим. */
+/** true — портал отвечает, false — порт свободен; ошибка — порт занят чем-то другим. */
 async function running() {
   let res;
   try {
@@ -33,7 +34,7 @@ function openBrowser() {
 }
 
 if (await running()) {
-  console.log(`ИИ-офис уже запущен: ${address}`);
+  console.log(`Портал уже запущен: ${address}`);
   openBrowser();
   process.exit(0);
 }
@@ -57,11 +58,11 @@ for (let i = 0; i < 60 && !ready; i++) {
   if (!ready) await delay(500);
 }
 if (!ready) {
-  console.error('Сервер офиса не ответил за 30 секунд.');
+  console.error('Сервер портала не ответил за 30 секунд.');
   server.kill();
   process.exit(1);
 }
 
-console.log(`\nИИ-офис открыт: ${address}`);
-console.log('Не закрывайте это окно, пока работаете с офисом. Закроете — офис остановится.\n');
+console.log(`\nПортал открыт: ${address}`);
+console.log('Не закрывайте это окно, пока работаете с порталом. Закроете — разделы компьютера остановятся.\n');
 openBrowser();

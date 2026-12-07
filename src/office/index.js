@@ -1,4 +1,4 @@
-// ИИ-офис в портале: раздел и модель для письма и разговора.
+// ИИ-офис в портале: раздел и модель для письма и разговора, а рядом — «Учительская» и «Рабочий центр».
 //
 // Портал загружает этот модуль отдельным куском сборки и только на этом компьютере (localhost).
 // Работает офис, когда портал открыт с его сервера (npm start, http://localhost:3300):
@@ -7,6 +7,7 @@ import './section.css';
 import { createOfficeSection } from './section.js';
 import { officeAiProvider } from './english.js';
 import { createClassroomSection } from '../classroom/section.js';
+import { createCenterSection } from '../center/section.js';
 
 export default async function register(portal) {
   const section = await createOfficeSection(portal);
@@ -15,4 +16,6 @@ export default async function register(portal) {
   portal.registerAiProvider(officeAiProvider);
   portal.registerSection(section);
   portal.registerSection(createClassroomSection());
+  const center = await createCenterSection();
+  if (center) portal.registerSection(center);
 }
