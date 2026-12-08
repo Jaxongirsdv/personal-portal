@@ -14,7 +14,9 @@ const projects = mkdtempSync(join(tmpdir(), 'ai-office-test-'));
 
 const server = spawn(process.execPath, ['server.js'], {
   cwd: ROOT,
-  env: { ...process.env, AI_OFFICE_MOCK: '1', AI_OFFICE_PROJECTS: projects, PORT: String(PORT) },
+  // Без содержимого центра: задачи офиса здесь не нужны, а настоящие данные тест не трогает
+  env: { ...process.env, AI_OFFICE_MOCK: '1', AI_OFFICE_PROJECTS: projects, PORT: String(PORT),
+    CENTER_DIR: join(projects, 'no-center'), CENTER_DATA: join(projects, 'no-center-data') },
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 await new Promise((resolve, reject) => {

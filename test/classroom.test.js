@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { ClassroomStore } from '../server/classroom-store.js';
 import { exportDiary, mergeDiary } from '../server/classroom-backup.js';
-import { BOOKS, LESSONS } from '../src/classroom/course.js';
+import { BOOKS, COURSE_LESSONS, LESSONS, TOPICS, parseRoute, suggestedTopic } from '../src/classroom/course.js';
+import { findLesson } from '../src/data/curriculum.js';
 
 const newTurn = () => ({id:randomUUID(),teacher:'emma',lesson:1,mode:'text',input:'I usually get up at seven.'});
 const answer = {reply:'What do you do next?',spoken:'What do you do next?',note:'Ученик самостоятельно назвал время подъёма.',phrase:'get up',meaning:'вставать'};
@@ -41,7 +42,8 @@ test('отдельная переписка, общий дневник, повт
     store.setBookmark(1,'english','упр. 2b');
     store.setBookmark(1,'words','упр. 3');
     assert.equal(store.snapshot('anna',1).bookmarks.english,'упр. 2b');
-    assert.throws(()=>store.setBookmark(2,'english','упр. 4'),/откроется/);
+    store.setBookmark(3,'english','упр. 4');
+    assert.equal(store.snapshot('emma',3).bookmarks.english,'упр. 4','занятие к курсу открыто сразу, не по очереди');
     store.addCard(t.id,now);store.addCard(t.id,now);
     let cards=store.snapshot('anna',1).cards;
     assert.equal(cards.length,1);
@@ -50,7 +52,7 @@ test('отдельная переписка, общий дневник, повт
     assert.equal(store.snapshot('anna',1).cards[0].stage,1);
     assert.deepEqual(store.complete(1).completed,[1]);
     assert.equal(store.complete(1).current,2);
-    assert.throws(()=>store.complete(3),/текущий/);
+    assert.throws(()=>store.complete(3),/задание/,'занятие завершается после задания, а не по порядку');
     store.close();store=new ClassroomStore(file);
     assert.equal(store.progress().current,2);
     assert.equal(store.snapshot('emma',1).turns[0].reply,answer.reply);
@@ -66,6 +68,42 @@ test('отдельная переписка, общий дневник, повт
     copy.setBookmark(1,'english','');
     assert.equal(copy.snapshot('sam',1).bookmarks.english,undefined);
   } finally { store.close();copy.close();rmSync(dir,{recursive:true,force:true}); }
+});
+
+test('один курс: занятия 1–10 прикреплены к урокам курса, 11–24 — разговорные темы', () => {
+  assert.deepEqual(COURSE_LESSONS.map(l=>l.id),[1,2,3,4,5,6,7,8,9,10]);
+  assert.deepEqual(TOPICS.map(l=>l.id),Array.from({length:14},(_,i)=>i+11));
+  for (const lesson of COURSE_LESSONS) {
+    for (const id of lesson.course) assert.ok(findLesson(id),`урока курса ${id} нет — занятие ${lesson.id} ведёт в никуда`);
+  }
+  // Урок «Past Simple» ведёт к Эмме на ту же тему
+  const pastSimple = COURSE_LESSONS.find(l=>l.course.includes('a2-u1-l2'));
+  assert.equal(pastSimple.title,'Вчера и на прошлой неделе');
+  assert.ok(['a2-u1-l1','a2-u1-l3'].every(id=>pastSimple.course.includes(id)),'весь юнит Past Simple');
+  assert.equal(COURSE_LESSONS.find(l=>l.course.includes('a2-u2-l1')).title,'Что происходит сейчас');
+});
+
+test('адрес занятия: учитель и номер, куратор предлагает непройденную тему', () => {
+  assert.deepEqual(parseRoute('emma-3'),{teacher:'emma',lesson:3});
+  assert.deepEqual(parseRoute('anna-10'),{teacher:'anna',lesson:10});
+  assert.deepEqual(parseRoute('7'),{teacher:'emma',lesson:7},'просто номер — к Эмме');
+  for (const bad of [null,'','emma','emma-0','emma-25','nobody-3','emma-3-x','../3']) assert.equal(parseRoute(bad),null,String(bad));
+  assert.equal(suggestedTopic([]).id,11);
+  assert.equal(suggestedTopic([1,2,11,12]).id,13);
+  assert.equal(suggestedTopic(TOPICS.map(l=>l.id)),null);
+});
+
+test('занятие к уроку курса открыто сразу, завершать можно в любом порядке', () => {
+  const store=new ClassroomStore(':memory:');
+  try {
+    const t={...newTurn(),lesson:3,input:'Yesterday I went to the cinema.'}, now=Date.now();
+    assert.equal(store.progress().current,1);
+    const run=store.begin(t,now);
+    store.finish(t.id,run.lease,answer);
+    assert.equal(store.snapshot('emma',3).canComplete,true);
+    assert.deepEqual(store.complete(3).completed,[3]);
+    assert.equal(store.progress().current,1,'следующее занятие — первое непройденное');
+  } finally { store.close(); }
 });
 
 test('повтор после прерывания сохраняет одну реплику и не принимает опоздавший ответ', () => {

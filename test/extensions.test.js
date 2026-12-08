@@ -15,7 +15,7 @@ globalThis.localStorage = {
   removeItem: (key) => store.delete(key),
 };
 
-const { isLocalHost, registerSection, extensionSections, extensionSection, resetExtensions, loadExtensions } = await import(
+const { isLocalHost, registerSection, extensionLessonLinks, extensionSections, extensionSection, resetExtensions, loadExtensions } = await import(
   '../src/core/extensions.js'
 );
 const { EXAM_NAV, isBuiltInRoute, navigationForProgram, primarySection, programForRoute, routeFromHash, routeHash } = await import(
@@ -184,6 +184,36 @@ test('старый адрес раздела ведёт туда, куда ра�
   for (const aliases of [{ settings: '' }, { office: 'x' }, { 'Bad Name': '' }, { other: 'не/параметр' }]) {
     resetExtensions();
     assert.throws(() => registerSection(office({ aliases }), reserved), /не подключить/, JSON.stringify(aliases));
+  }
+});
+
+test('раздел прикрепляет свои занятия к урокам курса', () => {
+  resetExtensions();
+  assert.deepEqual(extensionLessonLinks('a2-u1-l1'), [], 'без раздела у урока нет занятий');
+  const lessons = [
+    { lesson: 'a2-u1-l1', param: 'emma-3', label: 'Поговорить с Эммой', note: 'Вчера и на прошлой неделе' },
+    { lesson: 'a2-u1-l1', param: 'anna-3', label: 'Разобрать правило с Анной' },
+    { lesson: 'a2-u1-l2', param: 'emma-3', label: 'Поговорить с Эммой' },
+  ];
+  registerSection(office({ id: 'classroom', icon: '🧑‍🏫', lessons }), reserved);
+
+  assert.deepEqual(extensionLessonLinks('a2-u1-l1'), [
+    { route: 'classroom:emma-3', label: 'Поговорить с Эммой', note: 'Вчера и на прошлой неделе', icon: '🧑‍🏫' },
+    { route: 'classroom:anna-3', label: 'Разобрать правило с Анной', note: '', icon: '🧑‍🏫' },
+  ]);
+  assert.equal(extensionLessonLinks('b2-u1-l1').length, 0);
+  assert.ok(Object.isFrozen(extensionSection('classroom').lessons));
+
+  const broken = [
+    { lesson: 'урок', param: 'emma-3', label: 'x' },
+    { lesson: 'a2-u1-l1', param: 'не/адрес', label: 'x' },
+    { lesson: 'a2-u1-l1', param: 'emma-3', label: '  ' },
+    { lesson: 'a2-u1-l1', param: 'emma-3', label: 'x'.repeat(61) },
+    { lesson: 'a2-u1-l1', param: 'emma-3', label: 'x', note: 42 },
+  ];
+  for (const link of broken) {
+    resetExtensions();
+    assert.throws(() => registerSection(office({ lessons: [link] }), reserved), /занятие к уроку/, JSON.stringify(link));
   }
 });
 

@@ -8,7 +8,7 @@ export const TEACHERS = {
   anna: { name: 'Анна', subject: 'Грамматика', voice: 1, brief: 'Коротко объясняй одно правило по-русски. Бери примеры из речи ученика. Предлагай применить правило в новом английском предложении.' },
   leo: { name: 'Лео', subject: 'Словарь', voice: 2, brief: 'Учи устойчивым сочетаниям по теме. Предлагай вспомнить или применить 1–3 выражения из учебника в собственной фразе.' },
   sam: { name: 'Сэм', subject: 'Слух и произношение', voice: 3, brief: 'Тренируй слух, ритм и ударение. В spoken дай английский образец. Ты получаешь текст или расшифровку, поэтому оценивай только то, что из неё можно установить. Не выставляй баллы звукам или акценту.' },
-  curator: { name: 'Куратор', subject: 'Мой план', voice: 0, brief: 'Объясняй по-русски, над чем работать сегодня. Используй реальные записи дневника. Предложи одного преподавателя и конкретное короткое задание. Завершение урока отмечает сам ученик.' },
+  curator: { name: 'Куратор', subject: 'Мой план', voice: 0, brief: 'Объясняй по-русски, над чем работать сегодня. Используй реальные записи дневника. Занятия 1–10 повторяют грамматику уроков курса портала, а темы 11–24 — разговорная практика: когда ученику нужен разговор, предложи одну непройденную тему из conversationTopics (первой — suggestedTopic). Предложи одного преподавателя и конкретное короткое задание. Завершение урока отмечает сам ученик.' },
 };
 
 function unit(label, page) { return { label, page }; }
@@ -161,8 +161,40 @@ const program = [
   },
 ];
 
-export const LESSONS = program.map((lesson, index) => ({ ...lesson, id: index + 1 }));
+// Один курс: занятия 1–10 повторяют грамматику уроков курса портала и открываются из них
+// («Занятие с учителем» в уроке). Номера — уроки портала (src/data/curriculum.js).
+// Остальные занятия — разговорные темы: их предлагает куратор, порядок свободный.
+const COURSE = {
+  1: ['a1-u1-l1'],
+  2: ['a2-u2-l1', 'a2-u2-l2'],
+  3: ['a2-u1-l1', 'a2-u1-l2', 'a2-u1-l3'],
+  4: ['a2-u3-l2'],
+  5: ['a1-u4-l1', 'a1-u4-l2'],
+  6: ['a0-u4-l2'],
+  7: ['a1-u2-l2', 'a2-u5-l1', 'a2-u5-l2'],
+  8: ['a2-u4-l1'],
+  9: ['a1-u6-l1', 'b1-u3-l1'],
+  10: ['b1-u1-l1', 'b1-u1-l2'],
+};
+
+export const LESSONS = program.map((lesson, index) => ({ ...lesson, id: index + 1, course: COURSE[index + 1] || [] }));
 export function getLesson(id) { return LESSONS.find(lesson => lesson.id === id); }
+/** Занятия к урокам курса. */
+export const COURSE_LESSONS = LESSONS.filter(lesson => lesson.course.length);
+/** Разговорные темы. */
+export const TOPICS = LESSONS.filter(lesson => !lesson.course.length);
+/** Тема, которую куратор предлагает следующей: первая непройденная; null — пройдены все. */
+export function suggestedTopic(completed = []) { return TOPICS.find(lesson => !completed.includes(lesson.id)) || null; }
+
+// Адрес занятия: #/classroom:emma-3 — Эмма, занятие 3. Просто номер — к Эмме
+const ROUTE = /^(?:([a-z]+)-)?(\d{1,2})$/;
+export function parseRoute(param) {
+  const match = ROUTE.exec(String(param ?? ''));
+  if (!match) return null;
+  const teacher = match[1] || 'emma';
+  const lesson = getLesson(Number(match[2]));
+  return lesson && Object.hasOwn(TEACHERS, teacher) ? { teacher, lesson: lesson.id } : null;
+}
 
 export function opening(teacher, lesson) {
   switch (teacher) {

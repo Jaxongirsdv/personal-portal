@@ -65,6 +65,12 @@
 .office-err { color: var(--red); }
 .office-err:empty { display: none; }
 .office-link { display: inline; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+/* Задача — главное: поручение пишется для задачи и потом ведёт к ней */
+.office-taskref { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: -4px 0 12px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--green-soft); font-size: 14px; }
+.office-taskref strong { overflow-wrap: anywhere; }
+.office-tasknote { margin: -6px 0 12px; font-size: 13px; }
+.office-taskchip { display: inline-block; max-width: 100%; margin-top: 8px; padding: 5px 11px; border: 1px solid var(--border); border-radius: 999px; background: var(--bg-elev); color: var(--text); font: inherit; font-size: 13px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.office-taskchip:hover { border-color: var(--green); }
 .office-down p { color: var(--text-dim); }
 .office-root code { padding: 1px 6px; border-radius: 6px; background: var(--bg-elev-2); font-family: var(--mono); font-size: .88em; }
 

@@ -9,6 +9,9 @@
 // открывается по своему номеру (#/office:<id>) во вкладке «Команда». «Задачи»,
 // «Материалы» и «Инструменты» — бывший «Рабочий центр» (work.js): они есть, только
 // когда на компьютере лежит его содержимое.
+//
+// Задача — главное: поручение команде даётся из карточки задачи и помнит её (taskId),
+// а поручение, данное прямо во вкладке «Команда», сервер делает новой задачей.
 import { md } from './md.js';
 import { centerAvailable, createWork } from './work.js';
 
@@ -22,6 +25,7 @@ let current = null; // { id, es, msgs: Map, project, result }
 let routeParam = null; // вкладка или поручение из адреса: после «Проверить снова» открывается то же
 let work = null; // задачи, материалы и инструменты; null — содержимого центра на компьютере нет
 let query = ''; // поиск по офису
+let forTask = null; // { id, title } — задача, для которой пишется поручение
 
 const TABS = [
   { id: 'tasks', icon: '✅', label: 'Задачи', center: true },
@@ -160,6 +164,11 @@ const MARKUP = `
 
       <section class="card card--still office-compose" data-o="compose">
         <h2>Какое поручение дать команде?</h2>
+        <div class="office-taskref" data-o="taskRef" hidden>
+          <span>✅ Для задачи</span> <strong data-o="taskRefTitle"></strong>
+          <button type="button" class="office-link" data-o="taskUnlink">не связывать</button>
+        </div>
+        <p class="faint office-tasknote" data-o="taskNote" hidden>Поручение появится и во вкладке «Задачи» — новой задачей. Чтобы поручить работу по готовой задаче, откройте её карточку.</p>
         <form data-o="taskForm">
           <textarea class="text-input" data-o="taskInput" rows="4" aria-label="Поручение для команды"
             placeholder="Например: сравнить три CRM для малого бизнеса и посчитать стоимость на год — или составить план занятий английским на неделю"></textarea>
@@ -198,6 +207,7 @@ const MARKUP = `
           <div>
             <div class="office-pmeta"><span data-o="pmeta"></span><span data-o="pmode"></span><span class="office-usage" data-o="pusage" hidden></span></div>
             <h2 data-o="ptask"></h2>
+            <button type="button" class="office-taskchip" data-o="ptaskLink" hidden></button>
           </div>
           <div class="office-pactions">
             <span class="office-badge" data-o="pstatus"></span>
@@ -239,12 +249,13 @@ export async function createOfficeSection(portalApi) {
   if (!(await connect())) return null;
   // Задачи, материалы и инструменты — только там, где лежит содержимое центра
   if (await centerAvailable()) {
-    work = createWork(portal);
+    work = createWork(portal, { list: () => projects, assign: composeFor });
     $('work').append(work.el);
     void work.load();
   }
   renderTabs(null);
   await loadProjects();
+  work?.redraw();
   return {
     id: 'office',
     icon: '🤖',
@@ -315,6 +326,44 @@ function showSearch() {
   work.search(query, projects);
 }
 
+// ---------- Поручение по задаче ----------
+
+/** Текст поручения из карточки задачи: название и то, что о ней уже известно. */
+function briefFrom(task) {
+  const part = (label, value) => (String(value || '').trim() ? `${label}: ${String(value).trim()}` : '');
+  return [
+    String(task.title || '').trim(),
+    part('Открытый вопрос', task.question),
+    part('Что уже проверено', task.simulation),
+    part('Принятое решение', task.decision),
+    part('Следующий шаг', task.next_step),
+  ].filter(Boolean).join('\n\n');
+}
+
+/** Карточка задачи → вкладка «Команда» с поручением по этой задаче. */
+function composeFor(task) {
+  forTask = { id: task.id, title: task.title };
+  $('taskInput').value = briefFrom(task);
+  $('taskErr').textContent = '';
+  if (routeParam === 'team') showRoute('team');
+  else portal.navigate('office:team');
+}
+
+function renderTaskRef() {
+  $('taskRef').hidden = !forTask;
+  $('taskRefTitle').textContent = forTask ? `«${forTask.title}»` : '';
+  $('taskNote').hidden = !!forTask || !work;
+}
+
+/** Поручение знает свою задачу: по кнопке — её карточка во вкладке «Задачи». */
+function showTaskLink(taskId) {
+  const link = $('ptaskLink');
+  link.hidden = !taskId || !work;
+  if (link.hidden) return;
+  const title = work.taskTitle(taskId);
+  link.textContent = title ? `✅ Задача: ${title} →` : '✅ Открыть задачу →';
+}
+
 function clearSearch() {
   query = '';
   $('search').value = '';
@@ -359,7 +408,22 @@ function build() {
     });
   }
 
-  $('new').addEventListener('click', () => portal.navigate('office:team'));
+  $('new').addEventListener('click', () => {
+    // Новое поручение — без задачи: сервер сделает его новой задачей
+    forTask = null;
+    if (routeParam === 'team') showRoute('team');
+    else portal.navigate('office:team');
+  });
+  $('taskUnlink').addEventListener('click', () => {
+    forTask = null;
+    renderTaskRef();
+  });
+  $('ptaskLink').addEventListener('click', () => {
+    const taskId = current?.project?.taskId;
+    if (!taskId || !work) return;
+    portal.navigate('office:tasks');
+    void work.openTask(taskId);
+  });
   $('retry').addEventListener('click', async () => {
     if (await connect()) showRoute(routeParam);
   });
@@ -421,9 +485,14 @@ function build() {
         body: JSON.stringify({
           task: $('taskInput').value, allowCode: $('allowCode').checked, mode,
           ...($('shareEnglish').checked ? { english: englishSummary() } : {}),
+          ...(forTask ? { taskId: forTask.id } : {}),
         }),
       });
       $('taskInput').value = '';
+      forTask = null;
+      renderTaskRef();
+      // Поручение без карточки стало новой задачей — список задач сверяется с сервером
+      void work?.refreshTasks();
       portal.navigate(`office:${p.id}`);
     } catch (err) { $('taskErr').textContent = err.message; }
     $('runBtn').disabled = false;
@@ -497,6 +566,7 @@ function showCompose() {
   current = null;
   $('project').hidden = true;
   $('compose').hidden = false;
+  renderTaskRef();
   renderHistory();
   $('taskInput').focus({ preventScroll: true });
 }
@@ -512,6 +582,7 @@ function openProject(id) {
   $('pmode').textContent = '';
   $('pusage').hidden = true;
   $('ptask').textContent = '';
+  $('ptaskLink').hidden = true;
   root.querySelector('.office-perror')?.remove();
   current = { id, msgs: new Map(), project: null, result: '' };
   const es = new EventSource(`/api/projects/${encodeURIComponent(id)}/events`);
@@ -531,6 +602,7 @@ function handle(ev) {
       if (!p) { $('ptask').textContent = 'Проект не найден'; return; }
       c.project = p;
       $('ptask').textContent = p.task;
+      showTaskLink(p.taskId);
       $('pmeta').textContent = new Date(p.createdAt).toLocaleString('ru-RU');
       $('pmode').textContent = (MODE_LABEL[p.mode] || MODE_LABEL.standard) + (p.english ? ' · 🎓 с прогрессом английского' : '');
       p.messages.forEach((msg) => addMsg(msg));

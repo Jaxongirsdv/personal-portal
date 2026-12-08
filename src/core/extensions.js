@@ -13,6 +13,7 @@
 
 const ID = /^[a-z][a-z0-9-]{1,23}$/;
 const PARAM = /^[\w-]{0,64}$/;
+const LESSON = /^[a-z0-9]{1,8}(-[a-z0-9]{1,8}){1,4}$/;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 const LOAD_TIMEOUT = 3000;
 
@@ -35,6 +36,9 @@ export function isLocalHost(hostname) {
  *   принимают вкладки, говорит parents;
  * - aliases — старые адреса, которые ведут в раздел: { center: 'tasks' }
  *   открывает по #/center экран #/<id>:tasks;
+ * - lessons — занятия раздела к урокам курса: [{ lesson, param, label, note }].
+ *   Урок lesson показывает кнопку label, она открывает #/<id>:<param>;
+ *   note — о чём занятие. Так урок «Past Simple» ведёт к учителю на ту же тему;
  * - render(param) — разметка экрана строкой;
  * - mount(root, param) — оживить экран после отрисовки, root — его контейнер;
  * - unmount() — портал уходит с раздела.
@@ -58,6 +62,17 @@ export function registerSection(section, { reserved = () => false, parents = [] 
       throw new Error(`Раздел «${id}» не подключить: старый адрес «${name}» недопустим или уже занят`);
     }
   }
+  const lessons = (Array.isArray(section.lessons) ? section.lessons : []).map((link) => {
+    const text = (value, max) => (typeof value === 'string' && value.trim().length <= max ? value.trim() : null);
+    const entry = {
+      lesson: String(link?.lesson ?? ''), param: String(link?.param ?? ''),
+      label: text(link?.label, 60), note: text(link?.note ?? '', 120),
+    };
+    if (!LESSON.test(entry.lesson) || !PARAM.test(entry.param) || !entry.label || entry.note === null) {
+      throw new Error(`Раздел «${id}» не подключить: занятие к уроку «${entry.lesson}» описано неверно`);
+    }
+    return Object.freeze(entry);
+  });
   for (const [name, param] of own) aliases.set(name, Object.freeze({ name: id, param: param ? String(param) : null }));
   const optional = (name) => (typeof section[name] === 'function' ? section[name] : null);
   sections.set(id, Object.freeze({
@@ -65,6 +80,7 @@ export function registerSection(section, { reserved = () => false, parents = [] 
     icon: String(section.icon || '🧩'),
     label: String(section.label || id),
     parent,
+    lessons: Object.freeze(lessons),
     render: section.render,
     mount: optional('mount'),
     unmount: optional('unmount'),
@@ -82,6 +98,16 @@ export function extensionSection(id) {
 /** Куда ведёт старый адрес раздела: { name, param } или null. */
 export function extensionAlias(name) {
   return aliases.get(name) || null;
+}
+
+/** Занятия разделов к уроку курса: [{ route, label, note, icon }] — route для data-nav. */
+export function extensionLessonLinks(lessonId) {
+  return [...sections.values()].flatMap((section) => section.lessons
+    .filter((link) => link.lesson === lessonId)
+    .map((link) => ({
+      route: link.param ? `${section.id}:${link.param}` : section.id,
+      label: link.label, note: link.note, icon: section.icon,
+    })));
 }
 
 /** Только для тестов: начать с пустого списка. */

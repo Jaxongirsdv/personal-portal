@@ -276,5 +276,27 @@ export class CenterStore {
     });
   }
 
+  /**
+   * Добавляет готовые карточки, которых ещё нет, сохраняя их дату (прежние поручения команды
+   * становятся задачами). Существующие не трогает, поэтому повторный вызов ничего не дублирует.
+   */
+  adopt(items) {
+    return this.tx(() => {
+      let added = 0;
+      for (const item of items) {
+        const task = validateTask(item);
+        task.updated_at = normalizedTimestamp(item.updated_at);
+        const r = this.db.prepare(INSERT.replace('INSERT INTO', 'INSERT OR IGNORE INTO')).run(...COLUMNS.map((c) => task[c]));
+        if (!Number(r.changes)) continue;
+        this.db.prepare("UPDATE tasks SET materials = '[]' WHERE id = ?").run(task.id);
+        added++;
+      }
+      return added;
+    });
+  }
+
+  /** Копия базы целиком (VACUUM INTO) — перед переносом данных. */
+  copyTo(file) { this.db.prepare('VACUUM INTO ?').run(file); }
+
   setting(name) { return this.db.prepare('SELECT value FROM settings WHERE name = ?').get(name)?.value ?? null; }
 }

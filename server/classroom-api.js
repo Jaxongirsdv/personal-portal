@@ -4,7 +4,7 @@ import { ASK_MODEL } from './ask.js';
 import { ClassroomBooks } from './classroom-books.js';
 import { ClassroomStore, problem } from './classroom-store.js';
 import { exportDiary, mergeDiary } from './classroom-backup.js';
-import { BOOKS, getLesson, LESSONS, opening, TEACHERS } from '../src/classroom/course.js';
+import { BOOKS, COURSE_LESSONS, getLesson, opening, suggestedTopic, TEACHERS, TOPICS } from '../src/classroom/course.js';
 
 const schema = Object.fromEntries(['reply','spoken','note','phrase','meaning'].map(key => [key,{type:'string'}]));
 const system = [
@@ -64,7 +64,12 @@ export function handleClassroom({ dir, askEnglish, engineName, json, readJson })
           const context = await books.context(lesson,book);
           const prompt = JSON.stringify({
             lesson: { number:lesson.id, title:lesson.title, goal:lesson.goal, grammar:lesson.grammar, sample:lesson.example },
-            course: teacher === 'curator' ? {current:state.current,completed:state.completed,topics:LESSONS.map(l=>({number:l.id,title:l.title}))} : undefined,
+            course: teacher === 'curator' ? {
+              completed:state.completed,
+              courseLessons:COURSE_LESSONS.map(l=>({number:l.id,title:l.title})),
+              conversationTopics:TOPICS.map(l=>({number:l.id,title:l.title})),
+              suggestedTopic:suggestedTopic(state.completed)?.title ?? '',
+            } : undefined,
             startingMessage:opening(teacher,lesson).reply, book:BOOKS[book].title, unit:lesson[book],
             source:context || 'Текст разворота недоступен. Известны только тема и ссылка на страницу.',
             learnerBookmark:state.bookmarks[book], ownHistory:store.history(teacher,id), sharedLearningNotes:state.journal.slice(0,8),

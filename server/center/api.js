@@ -208,6 +208,26 @@ export function createCenter({ contentDir, dataDir, json, readJson, ollama, fetc
     }
     return true;
   }
+  /**
+   * Задачи для ИИ-офиса: поручение команды — часть задачи. available() — есть ли задачи на этом
+   * компьютере; find(id) — задача или null; create(fields) — новая задача; adopt(items) — добавить
+   * готовые карточки, которых нет; backup(label) — копия базы в data/backups, путь к папке копии.
+   */
+  handle.tasks = {
+    available,
+    find: (id) => (available() && typeof id === 'string' && ID.test(id) ? openStore().find(id) : null),
+    create: (fields) => openStore().save(fields),
+    adopt: (items) => openStore().adopt(items),
+    backup(label) {
+      // Время в имени папки — местное, как в именах копий «Учительской»
+      const now = new Date();
+      const stamp = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+      const dir = join(data, 'backups', `${label}-${stamp}`);
+      mkdirSync(dir, { recursive: true });
+      openStore().copyTo(join(dir, 'center.sqlite3'));
+      return dir;
+    },
+  };
   /** Закрывает базы (тесты, остановка сервера). */
   handle.close = () => {
     store?.close();

@@ -34,6 +34,12 @@
 .cl-label,.cl-field,.cl-ref p,.cl-external,.cl-panel summary { font-size:13px; }
 .cl-lesson h2 { font-size:24px; }
 .cl-lesson .cl-actions:empty { display:none; }
+.cl-course { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:13px; color:var(--text-dim); }
+.cl-room .cl-course .cl-link { padding:3px 9px; font-size:13px; background:var(--green-soft); border-color:transparent; }
+.cl-locked { color:var(--text-faint); }
+.cl-suggest { display:grid; gap:4px; margin-top:12px; padding:10px 12px; border-radius:10px; background:var(--bg); }
+.cl-suggest strong { font-size:15px; }
+.cl-suggest button { justify-self:start; margin-top:4px; font-size:13px; }
 .cl-chat>header,.cl-actions { display:flex; align-items:center; flex-wrap:wrap; gap:7px; }
 .cl-chat>header { justify-content:space-between; gap:10px; }
 .cl-chat h2 small { font-size:14px; font-weight:500; }

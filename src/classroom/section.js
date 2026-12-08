@@ -2,7 +2,7 @@ import './style.css';
 import { esc } from '../core/ui.js';
 import * as Mic from '../core/recognition.js';
 import * as Speech from '../core/speech.js';
-import { BOOKS, TEACHERS, getLesson, opening } from './course.js';
+import { BOOKS, COURSE_LESSONS, TEACHERS, getLesson, opening, parseRoute } from './course.js';
 import { renderClassroom } from './view.js';
 
 async function api(route, body) {
@@ -21,12 +21,20 @@ function saveLocal(key, value) {
   try { localStorage.setItem('classroom.'+key,JSON.stringify(value)); } catch {}
 }
 
+// Один курс: урок курса показывает «Занятие с учителем» и открывает занятие на ту же тему —
+// разговор с Эммой или правило с Анной (#/classroom:emma-3)
+const COURSE_LINKS = COURSE_LESSONS.flatMap(lesson => lesson.course.flatMap(courseLesson => [
+  { lesson:courseLesson, param:'emma-'+lesson.id, label:'Поговорить с Эммой', note:lesson.title },
+  { lesson:courseLesson, param:'anna-'+lesson.id, label:'Разобрать правило с Анной', note:lesson.title },
+]));
+
 export function createClassroomSection() {
   const root = document.createElement('div');
   root.className = 'cl-room';
   const rememberedTeacher = readLocal('teacher','emma');
   let teacher = Object.hasOwn(TEACHERS,rememberedTeacher) ? rememberedTeacher : 'emma';
   let lesson = null, state = null, active = false, generation = 0, recorder = 0, poll;
+  let opened; // адрес, по которому уже открыли занятие: перерисовка портала его не повторяет
   const busy = new Set();
   const drafts = new Map();
   const bookmarkDrafts = new Map();
@@ -187,6 +195,7 @@ export function createClassroomSection() {
       if (!state) return;
       if (d.teacher) return change(d.teacher,lesson);
       if (d.action==='curator') return change('curator',lesson);
+      if (d.topic) return change('emma',Number(d.topic));
       if (d.action==='continue') return change(teacher,null);
       if (d.action==='stop') return stopSound();
       if (d.action==='mic') return capture();
@@ -203,13 +212,18 @@ export function createClassroomSection() {
     } catch (error) { notice(error.message); }
   });
   return {
-    // Вкладка «Учительской» между «Курсом» и «Практикой»; адрес прежний — #/classroom
+    // Вкладка «Учительской» между «Курсом» и «Практикой»; адрес прежний — #/classroom,
+    // занятие с учителем — #/classroom:emma-3
     id:'classroom',icon:'🧑‍🏫',label:'Учителя',parent:'english',render:()=>'',
-    mount(container) {
+    lessons:COURSE_LINKS,
+    mount(container, param) {
       active=true; container.append(root);
+      const wanted = param !== opened ? parseRoute(param) : null;
+      opened = param;
+      if (wanted) { void change(wanted.teacher,wanted.lesson); return; }
       if (!state) root.innerHTML='<p class="cl-wait" role="status">Открываю занятие…</p>';
       void refresh();
     },
-    unmount() { active=false; generation++; clearTimeout(poll); stopMedia(); },
+    unmount() { active=false; opened=undefined; generation++; clearTimeout(poll); stopMedia(); },
   };
 }

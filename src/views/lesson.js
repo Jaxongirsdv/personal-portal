@@ -11,6 +11,7 @@ import {
 import { esc, speakBtn, shuffle, normalize, plural } from '../core/ui.js';
 import { speak } from '../core/speech.js';
 import { scoreAttempt, VERDICT } from '../core/compare.js';
+import { extensionLessonLinks } from '../core/extensions.js';
 
 /**
  * Экран урока: теория → упражнения → результат.
@@ -111,6 +112,7 @@ function renderTheory() {
         <button class="btn btn-primary btn-lg" data-lesson-action="${last ? (lesson.vocab.length ? 'to-vocab' : 'to-exercises') : 'next-theory'}">${last ? (lesson.vocab.length ? 'Перейти к словам' : 'Начать практику') : 'Следующий шаг'} →</button>
       </div>
     </main>
+    ${renderTeacherLinks()}
   `;
 }
 
@@ -140,6 +142,20 @@ function renderLessonHeader(active) {
   const stages = [['theory', 'Теория'], ['vocab', 'Слова'], ['exercises', 'Практика'], ['done', 'Результат']];
   const activeIndex = stages.findIndex(([id]) => id === active);
   return `<div class="lesson-topbar"><button class="btn btn-ghost" data-lesson-action="exit">← Выйти</button><div class="lesson-stagebar">${stages.map(([id, label], index) => `<span class="${index < activeIndex ? 'done' : index === activeIndex ? 'current' : ''}${id === 'vocab' && !s.lesson.vocab.length ? ' skipped' : ''}"><i>${index < activeIndex ? '✓' : index + 1}</i>${label}</span>`).join('')}</div></div>`;
+}
+
+/**
+ * Занятие с учителем на ту же тему: урок «Past Simple» ведёт к Эмме одним щелчком.
+ * Учителя есть только на компьютере, поэтому на сайте и на телефоне карточки нет.
+ */
+function renderTeacherLinks() {
+  const links = extensionLessonLinks(s.lesson.id);
+  if (!links.length) return '';
+  return `<aside class="lesson-teacher" aria-label="Занятие с учителем">
+    <div><div class="dashboard-kicker">ЗАНЯТИЕ С УЧИТЕЛЕМ</div>
+      <strong>${esc(links[0].note || 'Та же тема в разговоре')}</strong></div>
+    <div class="lesson-teacher__actions">${links.map((link, index) => `<button class="btn${index ? ' btn-ghost' : ''}" data-nav="${esc(link.route)}">${index ? '' : `<span aria-hidden="true">${esc(link.icon)}</span> `}${esc(link.label)}</button>`).join('')}</div>
+  </aside>`;
 }
 
 function shuffledExercises(exercises) {
@@ -327,7 +343,8 @@ function renderDone() {
         <button class="btn btn-lg" data-nav="review">Повторить слова</button>
         <button class="btn btn-lg" data-nav="roadmap">К списку уроков</button>
       </div>
-    </div>`;
+    </div>
+    ${renderTeacherLinks()}`;
 }
 
 export function renderLesson() {

@@ -74,11 +74,15 @@ export async function centerAvailable() {
 }
 
 /**
- * Экраны центра. portal — что даёт портал (routeHash); el — контейнер, который офис ставит
- * на место вкладки. show(tab) рисует вкладку, search(query, assignments) — результаты поиска,
- * close() закрывает окна, когда офис уходит со страницы.
+ * Экраны центра. portal — что даёт портал (routeHash); team — команда офиса: list() — её
+ * поручения ({ id, task, status, createdAt, taskId }), assign(task) — дать поручение по задаче.
+ * el — контейнер, который офис ставит на место вкладки. show(tab) рисует вкладку,
+ * search(query, assignments) — результаты поиска, close() закрывает окна, когда офис уходит.
+ *
+ * Задача — главное: поручения команды видны в карточке своей задачи, и новое поручение
+ * даётся из карточки (team.assign).
  */
-export function createWork(portal) {
+export function createWork(portal, team = { list: () => [], assign: () => {} }) {
   const box = el('div', 'work');
   const state = { projects: [], tasks: [], legacy: new Map(), area: '', status: '', ready: false, loading: null, error: '' };
   const materials = new Map(); // id материала → материал
@@ -89,6 +93,7 @@ export function createWork(portal) {
   const itemsOf = (p) => p.sections.flatMap((section) => section.materials);
   const belongsTo = (t, p) => project(t.project_id) === p || (t.materials || []).some((r) => project(r.material_id) === p);
   const refTitle = (r) => r.title || materials.get(r.material_id)?.title || r.material_id;
+  const runsOf = (taskId) => team.list().filter((run) => run.taskId === taskId);
   // Инструмент — материал со своей страницей-приложением. Разделы портала (английский, сам офис) — не инструменты
   const isTool = (m) => !m.portal && (m.library || []).some((f) => f.kind === 'app');
 
@@ -255,7 +260,9 @@ export function createWork(portal) {
       const row = button('', 'work-row', () => editTask(t));
       const body = el('span', 'work-row__main');
       body.append(el('strong', '', t.title));
-      const details = [project(t.project_id)?.title, t.due_date && `До ${dateText(t.due_date)}`].filter(Boolean).join(' · ');
+      const runs = runsOf(t.id).length;
+      const details = [project(t.project_id)?.title, t.due_date && `До ${dateText(t.due_date)}`,
+        runs && `🤖 ${countLabel(runs, 'поручение', 'поручения', 'поручений')}`].filter(Boolean).join(' · ');
       if (details) body.append(el('small', '', details));
       if (showNextStep && t.next_step?.trim()) body.append(el('span', 'work-row__next', `Дальше — ${t.next_step.trim()}`));
       row.append(body, el('span', `office-badge ${STATUS_CLASS[t.status] || ''}`, t.status), el('span', 'work-row__arrow', '→'));
@@ -285,6 +292,8 @@ export function createWork(portal) {
     for (const run of runs) {
       const link = el('a', 'work-row');
       link.href = portal.routeHash(`office:${run.id}`);
+      // Из карточки задачи — к поручению: карточка закрывается (с вопросом, если есть правки)
+      link.addEventListener('click', (e) => { if (!closeDialog()) e.preventDefault(); });
       const body = el('span', 'work-row__main');
       body.append(el('strong', '', String(run.task || '').slice(0, 160)));
       const at = new Date(run.createdAt);
@@ -580,6 +589,15 @@ export function createWork(portal) {
     return { section, display };
   }
 
+  /** Поручения команде по этой задаче: каждое открывается со своим отчётом и файлами. */
+  function assignmentsSection(taskId) {
+    const section = el('section', 'work-form-section');
+    const runs = runsOf(taskId);
+    section.append(el('h3', '', 'Поручения команде'));
+    section.append(runs.length ? assignmentList(runs) : el('p', 'work-hint', 'Команда ещё не работала над этой задачей. Кнопка «Поручить команде» внизу передаст ей задачу.'));
+    return section;
+  }
+
   function editTask(existing = null, projectId = '', preset = null) {
     const t = existing || preset || {};
     const content = dialog(existing ? 'Карточка задачи' : 'Новая задача');
@@ -602,6 +620,7 @@ export function createWork(portal) {
     if (!existing && !preset) form.elements.project_id.addEventListener('change', () => linked.updateDefault(form.elements.project_id.value));
     const history = resultHistory(t.results);
     form.append(history.section);
+    if (existing) form.append(assignmentsSection(existing.id));
     if (existing) {
       let revision = 0;
       refreshOpenResults = async (id) => {
@@ -635,7 +654,18 @@ export function createWork(portal) {
     const actions = el('div', 'work-actions work-actions--end');
     const save = el('button', 'btn btn-primary', 'Сохранить');
     save.type = 'submit';
-    actions.append(button('Закрыть', 'btn', () => closeDialog()), save);
+    // Поручение команде — из карточки: правки сначала сохраняются, новая задача создаётся
+    let afterSave = null;
+    const assign = button('🤖 Поручить команде', 'btn', () => {
+      if (busy) return;
+      if (existing && !dirty) {
+        if (closeDialog()) team.assign(existing);
+        return;
+      }
+      afterSave = (saved) => team.assign(saved);
+      form.requestSubmit();
+    });
+    actions.append(button('Закрыть', 'btn', () => closeDialog()), assign, save);
     form.append(errors, actions);
     content.append(form);
     form.addEventListener('input', () => { dirty = true; });
@@ -666,8 +696,12 @@ export function createWork(portal) {
         state.tasks = [saved, ...state.tasks.filter((item) => item.id !== saved.id)];
         closeDialog(true);
         render();
-        notify('Задача сохранена');
+        const next = afterSave;
+        afterSave = null;
+        if (next) next(saved);
+        else notify('Задача сохранена');
       } catch (err) {
+        afterSave = null;
         if (err.status === 409) {
           errors.append(el('p', '', 'Эту задачу уже изменили в другой вкладке. Твой текст остаётся в форме. Скопируй нужные фрагменты перед загрузкой текущей версии.'));
           const reload = button('Загрузить текущую версию', 'btn btn-ghost', async () => {
@@ -923,6 +957,20 @@ export function createWork(portal) {
     search(query, assignments = []) {
       view = { tab: 'search', query, assignments };
       render();
+    },
+    /** Поручения команды изменились: счётчики в списке задач — заново. */
+    redraw() {
+      if (state.ready && view.tab !== 'search') render();
+    },
+    /** Тихо сверить задачи с сервером: поручение без карточки создало новую задачу. */
+    refreshTasks,
+    taskTitle: (id) => state.tasks.find((t) => t.id === id)?.title || '',
+    /** Открыть карточку задачи (из поручения команды). */
+    async openTask(id) {
+      if (!state.ready) await load();
+      const task = state.tasks.find((t) => t.id === id);
+      if (task) editTask(task);
+      else notify('Задача не найдена: возможно, она в другой копии офиса.');
     },
     /** Офис уходит со страницы: окна закрываются, кроме карточки с несохранёнными правками, если её решили оставить. */
     close() {

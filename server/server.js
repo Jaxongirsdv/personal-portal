@@ -4,7 +4,7 @@
 // становится разделом портала: его экран собирается вместе с порталом из src/office/.
 
 import http from 'node:http';
-import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, statSync, copyFileSync } from 'node:fs';
 import { join, extname, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TEAM } from './team.js';
@@ -12,6 +12,7 @@ import { runProject, MODES } from './office.js';
 import { ask, engineName, engineCaps, resetClient, resetCliCheck } from './engine.js';
 import { listFiles } from './files.js';
 import { ASK_MODEL, ASK_MAX_BYTES, askError, askSystem, parseAnswer, mockAnswer } from './ask.js';
+import { planAdoption, taskFromBrief } from './assignments.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3300;
@@ -66,10 +67,10 @@ for (const id of projectIds()) {
 // Сводка прогресса английского от портала: только текст и не длиннее этого
 const ENGLISH_LIMIT = 6000;
 
-function startProject(task, allowCode, mode, english) {
+function startProject(task, allowCode, mode, english, taskId) {
   const id = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
   const project = {
-    id, task, mode, allowCode, ...(english ? { english } : {}),
+    id, task, mode, allowCode, ...(english ? { english } : {}), ...(taskId ? { taskId } : {}),
     createdAt: Date.now(), status: 'running', messages: [], result: null,
   };
   const workdir = projectDir(id);
@@ -175,6 +176,50 @@ let center;
 const CENTER_DIR = resolve(process.env.CENTER_DIR || join(ROOT, '..', '..', 'work-center'));
 const CENTER_PATHS = /^\/(center(\/|$)|api\/(center|library|modules)\/|tools\/|static\/tool-results\.js$)/;
 
+// Задачи, материалы и инструменты офиса («Рабочий центр»): его материалы личные и лежат
+// вне портала (CENTER_DIR), данные — в CENTER_DATA. Модуль загружается, когда нужен
+async function getCenter() {
+  if (!center) {
+    const { createCenter } = await import('./center/api.js');
+    center ??= createCenter({ contentDir: CENTER_DIR, dataDir: process.env.CENTER_DATA, json, readJson });
+  }
+  return center;
+}
+
+/** Задача поручения: выбранная в карточке или новая. Без задач на компьютере поручение живёт само. */
+async function taskForAssignment(brief, taskId) {
+  const tasks = (await getCenter()).tasks;
+  if (taskId !== undefined && taskId !== null && taskId !== '') {
+    if (!tasks.find(taskId)) throw Object.assign(new Error('Задача не найдена: обновите вкладку «Задачи» и дайте поручение из карточки снова.'), { status: 400 });
+    return taskId;
+  }
+  // Поручение без карточки становится новой задачей: во «Задачах» видно всё, что делает команда
+  return tasks.available() ? tasks.create(taskFromBrief(brief)).id : undefined;
+}
+
+/**
+ * Задача — главное: прежние поручения без задачи становятся задачами. Один раз — потом у всех
+ * поручений уже есть задача — и с копией: база задач и файлы поручений до переноса.
+ */
+async function adoptAssignments() {
+  const loose = projectIds().map(load).filter((p) => p && !p.taskId);
+  if (!loose.length) return;
+  const tasks = (await getCenter()).tasks;
+  if (!tasks.available()) return;
+  const plan = planAdoption(loose);
+  const dir = tasks.backup('before-office-tasks');
+  mkdirSync(join(dir, 'projects'), { recursive: true });
+  for (const p of loose) copyFileSync(join(PROJECTS, `${p.id}.json`), join(dir, 'projects', `${p.id}.json`));
+  const added = tasks.adopt(plan.map((group) => group.task));
+  for (const { task, projects } of plan) {
+    for (const p of projects) {
+      p.taskId = task.id;
+      save(p);
+    }
+  }
+  console.log(`Поручения команды стали задачами: поручений ${loose.length}, новых задач ${added}. Копия до переноса — ${dir}`);
+}
+
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.csv': 'text/csv', '.txt': 'text/plain', '.md': 'text/markdown', '.py': 'text/plain', '.json': 'application/json',
@@ -207,6 +252,8 @@ const PORTAL_MISSING = `<!DOCTYPE html><html lang="ru"><meta charset="utf-8"><ti
 <p>Сервер ИИ-офиса открывает «Личный портал», но не нашёл его сборку в папке <code>dist</code>.</p>
 <p>Запустите его командой <code>npm start</code> в папке портала: она сначала соберёт портал.</p>
 </body></html>`;
+
+try { await adoptAssignments(); } catch (e) { console.error('Поручения команды → задачи:', e.message); }
 
 http.createServer(async (req, res) => {
   if (!isLocalRequest(req)) return json(res, 403, { error: 'AI Office доступен только с этого компьютера' });
@@ -241,25 +288,23 @@ http.createServer(async (req, res) => {
       });
       return await classroom(req, res, url);
     }
-    // «Рабочий центр»: его материалы личные и лежат вне портала (CENTER_DIR), данные — в CENTER_DATA
-    if (CENTER_PATHS.test(p)) {
-      const { createCenter } = await import('./center/api.js');
-      center ??= createCenter({ contentDir: CENTER_DIR, dataDir: process.env.CENTER_DATA, json, readJson });
-      if (await center(req, res, url)) return;
-    }
+    // «Рабочий центр»: задачи, материалы и инструменты офиса
+    if (CENTER_PATHS.test(p) && await (await getCenter())(req, res, url)) return;
     if (p === '/api/projects' && req.method === 'GET') {
       const list = projectIds().map((id) => {
         const pr = live.get(id)?.project || load(id);
-        return { id: pr.id, task: pr.task, mode: pr.mode, createdAt: pr.createdAt, status: pr.status };
+        return { id: pr.id, task: pr.task, mode: pr.mode, createdAt: pr.createdAt, status: pr.status, taskId: pr.taskId };
       }).sort((a, b) => b.createdAt - a.createdAt);
       return json(res, 200, list);
     }
     if (p === '/api/projects' && req.method === 'POST') {
-      const { task, allowCode, mode, english } = await body(req);
+      const { task, allowCode, mode, english, taskId } = await body(req);
       if (typeof task !== 'string' || !task.trim()) return json(res, 400, { error: 'Пустая задача' });
       if (!(await engineName())) return json(res, 400, { error: 'Нет доступа к Claude: войдите в Claude Code или добавьте ключ API.' });
       const summary = typeof english === 'string' ? english.trim().slice(0, ENGLISH_LIMIT) : '';
-      return json(res, 200, startProject(task.trim(), allowCode !== false, Object.hasOwn(MODES, mode) ? mode : 'standard', summary));
+      let link;
+      try { link = await taskForAssignment(task.trim(), taskId); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+      return json(res, 200, startProject(task.trim(), allowCode !== false, Object.hasOwn(MODES, mode) ? mode : 'standard', summary, link));
     }
     let m;
     if ((m = p.match(/^\/api\/projects\/([\w-]+)$/))) {

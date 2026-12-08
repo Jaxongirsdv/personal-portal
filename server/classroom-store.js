@@ -45,6 +45,8 @@ export class ClassroomStore {
     `);
   }
 
+  // Занятия открыты все: к урокам курса их ведёт сам курс портала, разговорные темы выбираются свободно.
+  // current — первое непройденное занятие: к нему ведёт «К следующему занятию»
   progress() {
     const completed = this.db.prepare('SELECT lesson FROM completed ORDER BY lesson').all().map(row => row.lesson);
     const next = LESSONS.find(lesson => !completed.includes(lesson.id));
@@ -80,7 +82,6 @@ export class ClassroomStore {
       const old = this.db.prepare('SELECT * FROM turns WHERE id=?').get(id);
       if (old && (old.teacher !== teacher || old.lesson !== lesson || old.input !== text || old.mode !== mode)) throw problem(409, 'Идентификатор занят другой репликой.');
       if (old && old.status !== 'failed') return { cached: true, status: old.status };
-      if (lesson > this.progress().current) throw problem(409, 'Сначала заверши текущий урок.');
       if (this.db.prepare("SELECT 1 FROM turns WHERE teacher=? AND status='pending'").get(teacher)) throw problem(409, 'Этот учитель ещё отвечает.');
       const lease = randomUUID();
       const expires = now + 155000;
@@ -114,7 +115,6 @@ export class ClassroomStore {
       this.expire();
       const progress = this.progress();
       if (progress.completed.includes(lesson)) return progress;
-      if (lesson !== progress.current) throw problem(409, 'Можно завершить текущий урок.');
       if (this.db.prepare("SELECT 1 FROM turns WHERE lesson=? AND status='pending'").get(lesson)) throw problem(409, 'Дождись ответа преподавателя.');
       if (!this.db.prepare("SELECT 1 FROM turns WHERE lesson=? AND teacher<>'curator' AND status='done'").get(lesson)) throw problem(409, 'Сначала выполни хотя бы одно задание с преподавателем.');
       this.db.prepare('INSERT INTO completed(lesson,at) VALUES(?,?)').run(lesson, Date.now());
@@ -125,7 +125,6 @@ export class ClassroomStore {
   setBookmark(lesson, book, label) {
     if (!getLesson(lesson) || !Object.hasOwn(BOOKS,book) || typeof label !== 'string' || label.length > 140)
       throw problem(400, 'Выбери книгу и укажи место в уроке (до 140 символов).');
-    if (lesson > this.progress().current) throw problem(409, 'Закладка появится, когда откроется этот урок.');
     const text = label.trim();
     if (!text) this.db.prepare('DELETE FROM bookmarks WHERE lesson=? AND book=?').run(lesson,book);
     else this.db.prepare('INSERT INTO bookmarks(lesson,book,label) VALUES(?,?,?) ON CONFLICT(lesson,book) DO UPDATE SET label=excluded.label')

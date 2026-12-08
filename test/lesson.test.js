@@ -223,3 +223,33 @@ test('повторное прохождение не начисляет втор
   complete();
   assert.equal(xp() - afterFirst, LESSON.exercises.length * 10, 'за ответы XP остаётся, бонус +25 выдаётся один раз');
 });
+
+test('урок курса ведёт к учителю на ту же тему — только там, где учителя есть', async () => {
+  const { registerSection, resetExtensions } = await import('../src/core/extensions.js');
+  const pastSimple = allLessons().find((l) => l.unitTitle === 'Past Simple');
+  resetState();
+  resetExtensions();
+  Lesson.startLesson(pastSimple.id);
+  assert.ok(!Lesson.renderLesson().includes('ЗАНЯТИЕ С УЧИТЕЛЕМ'), 'на сайте и телефоне учителей нет — и карточки нет');
+
+  registerSection({
+    id: 'classroom', icon: '🧑‍🏫', label: 'Учителя', render: () => '',
+    lessons: [{ lesson: pastSimple.id, param: 'emma-3', label: 'Поговорить с Эммой', note: 'Вчера и на прошлой неделе' }],
+  });
+  try {
+    const theory = Lesson.renderLesson();
+    assert.ok(theory.includes('ЗАНЯТИЕ С УЧИТЕЛЕМ'));
+    assert.match(theory, /data-nav="classroom:emma-3">.*Поговорить с Эммой<\/button>/, 'один щелчок — и ты у Эммы');
+    assert.ok(theory.includes('Вчера и на прошлой неделе'));
+
+    Lesson.handleLessonAction('to-exercises');
+    assert.ok(!Lesson.renderLesson().includes('ЗАНЯТИЕ С УЧИТЕЛЕМ'), 'в упражнениях карточка не отвлекает');
+    for (const ex of pastSimple.exercises) {
+      answerCorrectly(ex);
+      Lesson.handleLessonAction('next');
+    }
+    assert.ok(Lesson.renderLesson().includes('data-nav="classroom:emma-3"'), 'после практики можно закрепить разговором');
+  } finally {
+    resetExtensions();
+  }
+});
