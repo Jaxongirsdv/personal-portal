@@ -67,6 +67,29 @@ export function nextCurriculumStep(state) {
   return null;
 }
 
+/**
+ * Статус уровня для карты курса — одним словом, без противоречий:
+ * passed — проверка уровня сдана; exam — уроки освоены, ждёт проверка;
+ * current — сюда ведёт следующий шаг; started — уроки начаты, но шаг
+ * сейчас в другом уровне; open — открыт, не начат; locked — закрыт.
+ */
+export function levelStatus(state, level) {
+  if (state.milestones?.[level.id]?.passed) return 'passed';
+  if (!isLevelUnlocked(state, level)) return 'locked';
+  if (levelProgress(state, level).complete) return 'exam';
+  if (nextCurriculumStep(state)?.level.id === level.id) return 'current';
+  return lessonsForLevel(level).some((lesson) => state.lessons?.[lesson.id]) ? 'started' : 'open';
+}
+
+export const LEVEL_STATUS_LABEL = {
+  passed: 'Проверка сдана',
+  exam: 'Ждёт проверка',
+  current: 'Ты здесь',
+  started: 'Начат',
+  open: 'Открыт',
+  locked: 'Закрыт',
+};
+
 export function nextLevel(levelId) {
   const index = CURRICULUM.findIndex((level) => level.id === levelId);
   return index >= 0 ? CURRICULUM[index + 1] || null : null;

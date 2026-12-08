@@ -52,7 +52,7 @@ export function dailyPlan(state) {
     plan.push({
       kind: 'advance',
       label: 'Продвинуться дальше',
-      title: next.type === 'milestone' ? `Пройти milestone ${next.level.code}` : next.lesson.title,
+      title: next.type === 'milestone' ? `Проверка уровня ${next.level.code}` : next.lesson.title,
       text: next.type === 'milestone'
         ? 'Итоговая проверка откроет следующий уровень.'
         : `${next.lesson.unitTitle} · ${next.lesson.duration} минут.`,

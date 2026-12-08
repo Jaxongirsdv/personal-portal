@@ -7,6 +7,7 @@ import {
   isLevelUnlocked,
   isMilestoneUnlocked,
   lessonsForLevel,
+  levelStatus,
   nextCurriculumStep,
 } from '../src/core/curriculum-progress.js';
 
@@ -72,4 +73,24 @@ test('пройденный ранее milestone не отправляет наз
 
   assert.equal(isLessonUnlocked(progress, lessonsForLevel(firstLevel)[1].id), true);
   assert.equal(nextCurriculumStep(progress).lesson.id, lessonsForLevel(secondLevel)[0].id);
+});
+
+test('статус уровня на карте курса: ты здесь, ждёт проверка, сдан, закрыт', () => {
+  const [a0, a1] = CURRICULUM;
+  assert.equal(levelStatus(state(), a0), 'current');
+  assert.equal(levelStatus(state(), a1), 'locked');
+
+  const completed = Object.fromEntries(lessonsForLevel(a0).map((lesson) => [lesson.id, { score: 80 }]));
+  assert.equal(levelStatus(state({ lessons: completed }), a0), 'exam');
+
+  const passed = state({ lessons: completed, milestones: { [a0.id]: { passed: true, bestScore: 80 } } });
+  assert.equal(levelStatus(passed, a0), 'passed');
+  assert.equal(levelStatus(passed, a1), 'current');
+});
+
+test('начатый уровень, где сейчас нет следующего шага, — «начат», а не «ты здесь»', () => {
+  const a2 = CURRICULUM[2];
+  const progress = state({ lessons: { [lessonsForLevel(a2)[0].id]: { score: 90 } } });
+  assert.equal(levelStatus(progress, CURRICULUM[0]), 'current');
+  assert.equal(levelStatus(progress, a2), 'started');
 });

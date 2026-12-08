@@ -344,7 +344,7 @@ function renderDone() {
         ? `<div class="callout warn"><span class="callout-label">Следующий урок пока закрыт</span>${completed ? 'Повтори только ошибки и подними результат до 80%.' : 'Вернись к теории или повтори ошибки. Для освоения нужно 80%.'}</div>`
         : '<div class="callout tip"><span class="callout-label">Освоено</span>Следующий урок открыт. Новые слова уже добавлены в повторение.</div>'}
       <div class="row lesson-complete__actions" style="justify-content:center">
-        ${!mastered && s.mistakes.length ? '<button class="btn btn-primary btn-lg" data-lesson-action="retry-mistakes">Повторить ошибки</button>' : next ? `<button class="btn btn-primary btn-lg" data-nav="${esc(next.route)}">${next.type === 'milestone' ? `Пройти milestone ${esc(next.level.code)}` : 'Следующий урок'} →</button>` : ''}
+        ${!mastered && s.mistakes.length ? '<button class="btn btn-primary btn-lg" data-lesson-action="retry-mistakes">Повторить ошибки</button>' : next ? `<button class="btn btn-primary btn-lg" data-nav="${esc(next.route)}">${next.type === 'milestone' ? `Проверка уровня ${esc(next.level.code)}` : 'Следующий урок'} →</button>` : ''}
         <button class="btn btn-lg" data-nav="review">Повторить слова</button>
         <button class="btn btn-lg" data-nav="roadmap">К списку уроков</button>
       </div>

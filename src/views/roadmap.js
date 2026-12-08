@@ -5,7 +5,9 @@ import {
   isLessonUnlocked,
   isLevelUnlocked,
   isMilestoneUnlocked,
+  LEVEL_STATUS_LABEL,
   levelProgress,
+  levelStatus,
   nextCurriculumStep,
 } from '../core/curriculum-progress.js';
 import { esc, progressBar, plural } from '../core/ui.js';
@@ -49,31 +51,43 @@ export function renderRoadmap() {
       <div><span class="eyebrow">Твой маршрут</span><h1>Дорожная карта</h1><p class="subtitle">От нуля до Advanced. Каждый этап открывает следующий.</p></div>
       ${next ? `<div class="roadmap-next">
         <span>Сейчас в работе · ${esc(next.level.code)}</span>
-        <strong>${next.type === 'lesson' ? esc(next.lesson.title) : `Milestone ${esc(next.level.code)}`}</strong>
+        <strong>${next.type === 'lesson' ? esc(next.lesson.title) : `Проверка уровня ${esc(next.level.code)}`}</strong>
         <button class="btn btn-primary" data-nav="${esc(next.route)}">Продолжить ${esc(next.level.code)} →</button>
       </div>` : '<div class="roadmap-next roadmap-next--done"><span>Маршрут завершён</span><strong>Все уровни пройдены</strong></div>'}
     </div>
 
     ${debtCallout(state)}
 
-    <div class="roadmap-level-label"><span>Уровни курса</span><small>Завершённые уровни можно раскрыть</small></div>
+    <nav class="level-ribbon" aria-label="Уровни курса">
+      ${CURRICULUM.map((level) => {
+        const status = levelStatus(state, level);
+        const { done, total } = levelProgress(state, level);
+        return `<button class="level-ribbon__item level-ribbon__item--${status}" data-roadmap-jump="${esc(level.id)}"${status === 'current' ? ' aria-current="step"' : ''}>
+          <strong>${esc(level.code)}</strong>
+          <span>${LEVEL_STATUS_LABEL[status]}</span>
+          <small>${status === 'locked' ? '—' : `${done}/${total}`}</small>
+        </button>`;
+      }).join('')}
+    </nav>
+
+    <div class="roadmap-level-label"><span>Уровни курса</span><small>Пройденные уровни свёрнуты — нажми «Показать»</small></div>
 
     ${CURRICULUM.map((level) => {
       const { total, done, complete } = levelProgress(state, level);
       const levelUnlocked = isLevelUnlocked(state, level);
       const milestone = state.milestones?.[level.id];
       const milestoneUnlocked = isMilestoneUnlocked(state, level.id);
-      const collapsed = !!milestone?.passed;
-      const current = next?.level.id === level.id;
+      const status = levelStatus(state, level);
+      const collapsed = status === 'passed';
+      const current = status === 'current' || status === 'exam';
 
       return `
-        <div class="level-card${levelUnlocked ? '' : ' level-card--locked'}${collapsed ? ' level-card--complete' : ''}${current ? ' level-card--current' : ''}">
+        <div id="level-${esc(level.id)}" class="level-card${levelUnlocked ? '' : ' level-card--locked'}${collapsed ? ' level-card--complete' : ''}${current ? ' level-card--current' : ''}">
           <div class="level-head">
             <span class="level-code${milestone?.passed ? ' done' : ''}">${esc(level.code)}</span>
             <strong style="font-size:17px">${esc(level.title)}</strong>
-            <span class="faint" style="margin-left:auto">${
-              collapsed ? `✓ ${total} уроков` : levelUnlocked ? `${done} / ${total}` : 'заблокировано'
-            }</span>
+            <span class="level-status level-status--${status}">${LEVEL_STATUS_LABEL[status]}</span>
+            <span class="faint" style="margin-left:auto">${levelUnlocked ? `${done} / ${total}` : ''}</span>
             ${collapsed ? `<button class="btn btn-ghost level-expand" data-toggle-level="${esc(level.id)}" aria-expanded="false">Показать</button>` : ''}
           </div>
           ${!collapsed ? `<div class="faint" style="margin-bottom:12px">${esc(level.goal)}</div>` : ''}
@@ -118,11 +132,11 @@ export function renderRoadmap() {
                     .join('')}
                 </div>`;
             })
-            .join('') : '<div class="curriculum-lock"><strong>Уровень пока закрыт</strong><span>Заверши milestone предыдущего уровня, чтобы продолжить.</span></div>'}
+            .join('') : '<div class="curriculum-lock"><strong>Уровень пока закрыт</strong><span>Сдай проверку предыдущего уровня, чтобы продолжить.</span></div>'}
 
           ${levelUnlocked ? `<div class="milestone-row${milestoneUnlocked ? ' milestone-row--open' : ''}${milestone?.passed ? ' milestone-row--done' : ''}">
             <div class="milestone-row__icon">${milestone?.passed ? '✓' : milestoneUnlocked ? 'M' : '×'}</div>
-            <div><strong>Milestone ${esc(level.code)}</strong><div class="faint">${milestone?.passed ? `Пройдено · лучший результат ${milestone.bestScore}%` : milestoneUnlocked ? '12 заданий · язык, Reading, Listening · нужно 80%' : `Откроется после ${total - done} оставшихся уроков`}</div></div>
+            <div><strong>Проверка уровня ${esc(level.code)}</strong><div class="faint">${milestone?.passed ? `Пройдено · лучший результат ${milestone.bestScore}%` : milestoneUnlocked ? '12 заданий · язык, Reading, Listening · нужно 80%' : `Откроется после ${total - done} оставшихся уроков`}</div></div>
             ${milestoneUnlocked && !milestone?.passed ? `<button class="btn btn-primary" data-nav="milestone:${esc(level.id)}">Пройти</button>` : ''}
           </div>` : ''}
           </div>

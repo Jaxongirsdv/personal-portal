@@ -362,6 +362,11 @@ app.addEventListener('click', (e) => {
     if (toggleMockPart(mockPart.dataset.b2MockComplete)) render();
     return;
   }
+  const levelJump = target('[data-roadmap-jump]');
+  if (levelJump) {
+    document.getElementById(`level-${levelJump.dataset.roadmapJump}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   const levelToggle = target('[data-toggle-level]');
   if (levelToggle) {
     const body = document.querySelector(`[data-level-body="${levelToggle.dataset.toggleLevel}"]`);

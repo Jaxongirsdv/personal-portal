@@ -764,6 +764,22 @@ p { margin: 0 0 12px; }
 .lesson-check.needs-work { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); font-weight: 800; }
 
 .level-card--locked { background: color-mix(in srgb, var(--bg-elev) 70%, var(--bg)); }
+/* Лента уровней: весь путь A0–C1 одной строкой, с отметкой «ты здесь» */
+.level-ribbon { display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:var(--space-2); margin:0 0 var(--space-4); }
+.level-ribbon__item { position:relative; display:grid; gap:2px; padding:12px 10px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-elev); color:var(--text-dim); text-align:center; transition:border-color .12s, transform .12s; }
+.level-ribbon__item:hover { border-color:var(--accent); transform:translateY(-2px); }
+.level-ribbon__item strong { color:var(--text); font-size:18px; }
+.level-ribbon__item span { font-size:11px; font-weight:700; }
+.level-ribbon__item small { color:var(--text-faint); font-size:11px; }
+.level-ribbon__item--passed { border-color:#2f8f8370; background:var(--green-soft); }
+.level-ribbon__item--passed span { color:var(--green); }
+.level-ribbon__item--current, .level-ribbon__item--exam { border:2px solid var(--accent); background:var(--bg-elev); box-shadow:0 8px 18px #e56f5126; }
+.level-ribbon__item--current span, .level-ribbon__item--exam span { color:var(--accent); }
+.level-ribbon__item--locked { opacity:.55; }
+.level-status { padding:2px 9px; border-radius:999px; background:var(--bg-elev-2); color:var(--text-dim); font-size:11px; font-weight:700; white-space:nowrap; }
+.level-status--passed { background:var(--green-soft); color:var(--green); }
+.level-status--current, .level-status--exam { background:var(--accent-soft); color:var(--accent); }
+.level-card { scroll-margin-top:80px; }
 .roadmap-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, .7fr); align-items: stretch; gap: 18px; margin: 12px 0 18px; }
 .roadmap-head h1 { margin: 5px 0 6px; }
 .roadmap-head .subtitle { margin: 0; }
@@ -1340,6 +1356,7 @@ table.theory tr:last-child td { border-bottom: none; }
   .dashboard-today-grid, .dashboard-b2-grid { grid-template-columns: 1fr; }
   .next-step { grid-template-columns: 1fr; padding: 22px; }
   .skill-cards { grid-template-columns: 1fr; }
+  .level-ribbon { grid-template-columns:repeat(3, minmax(0,1fr)); }
   .goal-strip { grid-template-columns: minmax(0,1fr) auto; }
   .goal-strip__bar { grid-column: 1 / -1; grid-row: 2; }
   .next-step__side { flex-direction: row; justify-content: flex-start; }

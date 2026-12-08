@@ -181,7 +181,7 @@ function renderQuestionFeedback(question) {
 
 export function renderMilestone() {
   if (!session) {
-    return '<div class="empty"><h2>Milestone пока закрыт</h2><p>Сначала освой все уроки уровня минимум на 80%.</p><button class="btn" data-nav="roadmap">К программе</button></div>';
+    return '<div class="empty"><h2>Проверка уровня пока закрыта</h2><p>Сначала освой все уроки уровня минимум на 80%.</p><button class="btn" data-nav="roadmap">К программе</button></div>';
   }
   if (session.done) return renderResult();
 
