@@ -304,7 +304,7 @@ export function renderProgress() {
     <div class="grid grid-4 mt-6">
       <div class="stat"><div class="stat-value">${state.streak}🔥</div><div class="stat-label">дней подряд</div></div>
       <div class="stat"><div class="stat-value">${Object.keys(state.lessons || {}).length}</div><div class="stat-label">уроков пройдено</div></div>
-      <div class="stat"><div class="stat-value">${v.learning}</div><div class="stat-label">слов в изучении</div></div>
+      <div class="stat"><div class="stat-value">${v.learning}</div><div class="stat-label">слов изучаешь</div></div>
       <div class="stat"><div class="stat-value" style="color:var(--green)">${v.mastered}</div><div class="stat-label">слов выучено</div></div>
     </div>
 

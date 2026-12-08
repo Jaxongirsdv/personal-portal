@@ -6,6 +6,7 @@ import { speak } from '../core/speech.js';
 import { createQuiz, currentQuestion, currentOptions, answerQuestion, isCorrect, nextQuestion, quizScore } from '../core/quiz.js';
 import { esc } from '../core/ui.js';
 import { createDiagnosticSnapshot, diagnosticReport, subjectiveScore } from '../core/b2-diagnostic.js';
+import { skillName } from '../core/b2-readiness.js';
 
 export const B2_MOCK_PARTS = [
   ['Reading', 'Прочитай B2-текст и ответь на вопросы.', 'reading'],
@@ -203,8 +204,8 @@ export function renderB2Mock() {
 function renderDiagnosticReport(report, savedAt) {
   return `<section class="diagnostic-report mt-6">
     <div class="diagnostic-report__hero"><div><div class="dashboard-kicker">ИТОГ ДИАГНОСТИКИ</div><h2>${esc(report.readiness.title)}</h2><p>${esc(report.readiness.text)}</p></div><div class="diagnostic-score"><strong>${report.overall}%</strong><span>тренировочный результат</span></div></div>
-    <div class="diagnostic-skills">${Object.entries(report.skills).map(([skill, score]) => `<div class="diagnostic-skill${skill === report.weakest ? ' is-weak' : ''}"><div><strong>${esc(skill)}</strong><span>${skill === report.weakest ? 'главный фокус' : score >= 70 ? 'уверенно' : 'нужна практика'}</span></div><b>${score}%</b><div class="progress-track"><span style="width:${score}%"></span></div></div>`).join('')}</div>
-    <div class="diagnostic-next"><div><span>Следующий шаг · ${esc(report.recommendation.skill)}</span><strong>${esc(report.recommendation.text)}</strong></div><button class="btn btn-primary" data-nav="${esc(report.recommendation.route)}">Тренировать</button></div>
+    <div class="diagnostic-skills">${Object.entries(report.skills).map(([skill, score]) => `<div class="diagnostic-skill${skill === report.weakest ? ' is-weak' : ''}"><div><strong>${esc(skillName(skill))}</strong><span>${skill === report.weakest ? 'главный фокус' : score >= 70 ? 'уверенно' : 'нужна практика'}</span></div><b>${score}%</b><div class="progress-track"><span style="width:${score}%"></span></div></div>`).join('')}</div>
+    <div class="diagnostic-next"><div><span>Следующий шаг · ${esc(skillName(report.recommendation.skill))}</span><strong>${esc(report.recommendation.text)}</strong></div><button class="btn btn-primary" data-nav="${esc(report.recommendation.route)}">Тренировать</button></div>
     <div class="row mt-4"><button class="btn" data-b2-mock-save ${savedAt ? 'disabled' : ''}>${savedAt ? 'Результат сохранён' : 'Сохранить результат'}</button><button class="btn btn-ghost" data-b2-mock-new>Новая диагностика</button></div>
     <p class="faint mt-4">Writing и Speaking рассчитаны по самооценке. Для официального прогноза нужна проверка преподавателем или экзаменатором.</p>
   </section>`;

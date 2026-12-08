@@ -8,6 +8,10 @@ export const EXAM_SKILLS = {
   Speaking: { parts: [{ id: 'recording' }], route: 'b2-speaking' },
 };
 
+/** Названия навыков для интерфейса. Ключи (Reading…) остаются внутренними: на них держится сохранённый прогресс. */
+export const SKILL_RU = { Reading: 'Чтение', Listening: 'Аудирование', Writing: 'Письмо', Speaking: 'Говорение' };
+export const skillName = (skill) => SKILL_RU[skill] || skill;
+
 export function examReadiness(state, since = null) {
   const skills = {};
   for (const [skill, config] of Object.entries(EXAM_SKILLS)) {
@@ -59,9 +63,9 @@ export function b2DailyFocus(state) {
     const item = weakParts[0];
     return {
       kind: 'repair', skill: item.skill, route: item.route,
-      title: `Исправить ${item.skill}: ${item.part.title || 'слабую часть'}`,
+      title: `Исправить: ${skillName(item.skill)} — ${item.part.title || 'слабую часть'}`,
       text: `Последний результат — ${item.score}%. Повтори эту часть до перехода дальше.`,
-      action: `Повторить ${item.skill}`,
+      action: `Повторить: ${skillName(item.skill)}`,
     };
   }
 
@@ -72,17 +76,17 @@ export function b2DailyFocus(state) {
     const [skill, item] = incomplete;
     return {
       kind: 'coverage', skill, route: item.route,
-      title: `Закрыть ${skill}: ${item.completed + 1}-ю часть`,
+      title: `${skillName(skill)}: часть ${item.completed + 1} из ${item.total}`,
       text: `Пройдено ${item.completed} из ${item.total} частей. Результат появится в карте готовности.`,
-      action: `Тренировать ${skill}`,
+      action: `Тренировать: ${skillName(skill)}`,
     };
   }
 
   const item = readiness.focus;
   return {
     kind: 'strengthen', skill: item.skill, route: item.route,
-    title: `Укрепить ${item.skill}`,
+    title: `Укрепить: ${skillName(item.skill)}`,
     text: `Все части пройдены. Самый низкий текущий средний результат — ${item.score}%.`,
-    action: `Тренировать ${item.skill}`,
+    action: `Тренировать: ${skillName(item.skill)}`,
   };
 }

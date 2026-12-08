@@ -337,7 +337,7 @@ async function runSync(fn) {
     showSyncResult(`
       <div class="feedback ok mt-4">
         <strong>Синхронизировано.</strong><br />${esc(изменения)}<br />
-        <span class="faint">Всего: ${r.after.lessons} уроков, ${r.after.cards} слов в изучении, ${r.after.mastered} выучено.</span>
+        <span class="faint">Всего: ${r.after.lessons} уроков, ${r.after.cards} карточек в повторении, ${r.after.mastered} слов выучено.</span>
       </div>`);
   } catch (err) {
     showSyncResult(`<div class="feedback no mt-4"><strong>${esc(describeSyncError(err))}</strong></div>`);

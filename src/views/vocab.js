@@ -187,7 +187,8 @@ export function renderVocab() {
   return `
     <h1>Словарь</h1>
     <p class="subtitle">
-      ${VOCAB.length} слов. Нажми 🔊, чтобы услышать произношение.
+      Открыто уроками <strong>${unlocked.size}</strong> из ${VOCAB.length} слов словаря — их ты и повторяешь.
+      Нажми 🔊, чтобы услышать произношение.
       Значки справа — две стороны карточки: 👁 узнавание (англ. → рус.)
       и ✍️ воспроизведение (рус. → англ.), у каждой свой интервал.
     </p>
@@ -205,7 +206,7 @@ export function renderVocab() {
       <button class="chip${filter === 'all' ? ' active' : ''}"
               style="${filter === 'all' ? 'border-color:var(--accent);color:var(--accent)' : ''}"
               data-filter="all">Все</button>
-      <button class="chip${filter === 'learning' ? ' active' : ''}" data-filter="learning">В изучении · ${counts.learning}</button>
+      <button class="chip${filter === 'learning' ? ' active' : ''}" data-filter="learning">Изучаешь · ${counts.learning}</button>
       <button class="chip${filter === 'mastered' ? ' active' : ''}" data-filter="mastered">Выучено · ${counts.mastered}</button>
       <button class="chip${filter === 'due' ? ' active' : ''}" data-filter="due">К повторению · ${counts.due}</button>
     </div>

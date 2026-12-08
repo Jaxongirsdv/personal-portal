@@ -129,14 +129,14 @@ function renderReviewSetup() {
           <h1>Выбери темп на сегодня</h1>
           <p class="subtitle">Короткая законченная сессия полезнее, чем бесконечная очередь. Сначала идут срочные карточки, затем новые.</p>
         </div>
-        <div class="review-hub__total"><strong>${available}</strong><span>доступно сейчас</span></div>
+        ${available ? `<div class="review-hub__total"><strong>${available}</strong><span>карточек доступно</span></div>` : ''}
       </div>
 
-      <div class="review-queue-grid">
+      ${available || mistakeCount ? `<div class="review-queue-grid">
         <article><span class="review-queue-dot review-queue-dot--due"></span><strong>${dueCount}</strong><small>срочно повторить</small></article>
         <article><span class="review-queue-dot review-queue-dot--new"></span><strong>${pool.fresh.length}</strong><small>новых в плане</small></article>
-        <article><span class="review-queue-dot review-queue-dot--hard"></span><strong>${mistakeCount}</strong><small>проблемных</small></article>
-      </div>
+        <article><span class="review-queue-dot review-queue-dot--hard"></span><strong>${mistakeCount}</strong><small>сложных</small></article>
+      </div>` : ''}
 
       ${available ? `<div class="review-session-grid">
         ${[
