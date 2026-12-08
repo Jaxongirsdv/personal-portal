@@ -158,6 +158,15 @@ function mergeLessons(local = {}, remote = {}) {
   return out;
 }
 
+/** Отчёты проверки уровня: объединяем по id, оставляем последние 20 — как при сохранении. */
+function mergeLevelChecks(local = [], remote = []) {
+  const byId = new Map();
+  for (const record of [...(Array.isArray(local) ? local : []), ...(Array.isArray(remote) ? remote : [])]) {
+    if (record?.id && !byId.has(record.id)) byId.set(record.id, record);
+  }
+  return [...byId.values()].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 20);
+}
+
 function mergeMilestones(local = {}, remote = {}) {
   const out = {};
   for (const id of new Set([...Object.keys(local), ...Object.keys(remote)])) {
@@ -388,6 +397,7 @@ export function mergeState(local, remote, today) {
     b2Practice: mergeCounters(local.b2Practice, remote.b2Practice, ['speakingDone']),
     b2Training: mergeB2Training(local.b2Training, remote.b2Training),
     b2Mock: mergeB2Mock(local.b2Mock, remote.b2Mock),
+    levelChecks: mergeLevelChecks(local.levelChecks, remote.levelChecks),
     b2FullMock: (remote.b2FullMock?.startedAt || '') > (local.b2FullMock?.startedAt || '') ? remote.b2FullMock : local.b2FullMock,
     // Настройки не синхронизируем — они про устройство, а не про прогресс
     settings: local.settings,

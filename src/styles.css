@@ -1148,6 +1148,43 @@ table.theory tr:last-child td { border-bottom: none; }
   transition: border-color 0.12s, background 0.12s;
 }
 .option:hover:not(:disabled) { border-color: var(--accent); background: var(--bg-elev-2); }
+.option.selected { border-color: var(--accent-strong); background: var(--accent-soft); font-weight: 650; }
+
+/* ---------- Проверка уровня ---------- */
+.level-check-start { display:grid; gap:var(--space-4); }
+.level-check-start .subtitle { margin-bottom:0; max-width:70ch; }
+.level-check-levels { display:flex; gap:var(--space-2); }
+.level-check-level { display:grid; gap:2px; min-width:130px; padding:12px 18px; border:1px solid var(--border); border-radius:var(--radius-sm); background:var(--bg-elev); color:var(--text-dim); text-align:left; }
+.level-check-level strong { color:var(--text); font-size:22px; }
+.level-check-level span { font-size:12px; }
+.level-check-level.active { border:2px solid var(--accent-strong); background:var(--bg-elev); box-shadow:0 8px 18px #e56f5126; }
+.level-check-level.active span { color:var(--accent-text); font-weight:700; }
+.level-check-plan { display:grid; gap:var(--space-2); }
+.level-check-plan__row { display:flex; justify-content:space-between; gap:var(--space-3); padding:10px 0; border-bottom:1px solid var(--border-soft); }
+.level-check-plan__row span { font-weight:650; }
+.level-check-plan__row small { color:var(--text-dim); text-align:right; }
+.level-check-plan__row--soon { opacity:.6; }
+.level-check-plan .btn-lg { justify-self:start; }
+.level-check-run { display:grid; gap:var(--space-3); }
+.level-check-run__head { display:flex; justify-content:space-between; align-items:flex-end; }
+.level-check-run__head strong { display:block; font-size:18px; }
+.level-check-run__body { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:var(--space-4); align-items:start; }
+.level-check-run__body--audio { grid-template-columns:minmax(0,1fr); max-width:640px; }
+.level-check-text { max-height:70vh; overflow-y:auto; padding:var(--space-4); border:1px solid var(--border); border-radius:var(--radius); background:var(--bg-elev); line-height:1.65; }
+.level-check-text h3 { margin-top:0; }
+.level-check-audio { display:flex; align-items:center; gap:var(--space-3); flex-wrap:wrap; padding:var(--space-3) var(--space-4); border:1px solid var(--border); border-radius:var(--radius); background:var(--bg-elev); }
+.level-check-audio span { color:var(--text-dim); font-size:13px; }
+.level-check-question { position:sticky; top:84px; }
+.level-check-question__prompt { font-size:17px; font-weight:650; }
+.level-check-options { display:grid; gap:8px; }
+.level-check-options .option { margin:0; }
+.level-check-mistakes summary { cursor:pointer; }
+.level-check-mistake { padding:12px 0; border-bottom:1px solid var(--border-soft); }
+.level-check-mistake small { color:var(--text-faint); }
+.level-check-mistake p { margin:4px 0; }
+.level-check-mistake__wrong { color:var(--red); text-decoration:line-through; }
+.level-check-mistake__right { color:var(--green-text); font-weight:650; }
+.level-check-history__row { display:grid; grid-template-columns:110px 50px minmax(0,1fr) auto; gap:var(--space-3); align-items:center; padding:10px 0; border-bottom:1px solid var(--border-soft); font-size:13px; }
 .option.correct { border-color: var(--green); background: var(--green-soft); }
 /* Варианты ответа в повторении: в две колонки, чтобы попадать пальцем */
 .choice-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -1389,6 +1426,12 @@ table.theory tr:last-child td { border-bottom: none; }
   .next-step { grid-template-columns: 1fr; padding: 22px; }
   .skill-cards { grid-template-columns: 1fr; }
   .level-ribbon { grid-template-columns:repeat(3, minmax(0,1fr)); }
+  .level-check-run__body { grid-template-columns:1fr; }
+  .level-check-text { max-height:none; }
+  .level-check-question { position:static; }
+  .level-check-level { flex:1; min-width:0; }
+  .level-check-history__row { grid-template-columns:auto auto 1fr; }
+  .level-check-history__row > span:nth-child(3) { grid-column:1 / -1; grid-row:2; }
   .skill-report__head { flex-direction:column; }
   .skill-report__row { grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; }
   .skill-report__bar { grid-column:1 / -1; grid-row:2; }

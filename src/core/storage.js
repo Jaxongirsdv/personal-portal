@@ -38,6 +38,8 @@ const DEFAULT_STATE = {
   b2Training: { Reading: {}, Listening: {}, Writing: {}, Speaking: {} },
   b2Mock: { completed: {}, scores: {}, history: [], currentStartedAt: null, currentSavedAt: null },
   b2FullMock: null,
+  /** Отчёты проверки уровня, новые первыми: { id, level, variant, version, startedAt, at, passed, skills } (см. core/level-check.js) */
+  levelChecks: [],
   settings: {
     activeProgram: 'foundation',
     voiceRate: 0.9,
@@ -96,6 +98,7 @@ export function loadState() {
       Reading: {}, Listening: {}, Writing: {}, Speaking: {},
       ...(state.b2Training || {}),
     };
+    state.levelChecks = Array.isArray(state.levelChecks) ? state.levelChecks : [];
     state.b2Mock = {
       completed: {}, scores: {}, history: [], currentStartedAt: null, currentSavedAt: null,
       ...(state.b2Mock || {}),
@@ -313,6 +316,17 @@ function validateBackup(parsed) {
         || parsed.b2Mock.history.some((item) => !isRecord(item) || typeof item.id !== 'string'
           || typeof item.at !== 'string' || !isFiniteNonNegative(item.overall)))) {
       throw new Error('invalid-backup-b2Mock');
+    }
+  }
+  if (parsed.levelChecks !== undefined) {
+    if (!Array.isArray(parsed.levelChecks)) throw new Error('invalid-backup-levelChecks');
+    for (const record of parsed.levelChecks) {
+      if (!isRecord(record) || typeof record.id !== 'string' || typeof record.level !== 'string'
+        || typeof record.at !== 'string' || typeof record.passed !== 'boolean' || !isRecord(record.skills)
+        || Object.values(record.skills).some((skill) => !isRecord(skill)
+          || !isFiniteNonNegative(skill.correct) || !isFiniteNonNegative(skill.total))) {
+        throw new Error('invalid-backup-levelChecks');
+      }
     }
   }
   if (parsed.b2FullMock !== undefined && parsed.b2FullMock !== null) {

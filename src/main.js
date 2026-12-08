@@ -47,6 +47,7 @@ import * as B2Objective from './views/b2-objective.js';
 import * as B2Writing from './views/b2-writing.js';
 import * as B2FullMock from './views/b2-full-mock.js';
 import * as Milestone from './views/milestone.js';
+import * as LevelCheck from './views/level-check.js';
 import { setProgressTab } from './views/progress.js';
 import { toggleMockPart, startB2Mock, exitB2Mock, startMockPart, answerMock, nextMockQuestion, finishMockPractice, startMockSpeakingTimer, syncMockText, mockWritingStatus, toggleMockCriterion, finalizeMockAttempt, startNewMockAttempt } from './views/b2-mock.js';
 import { isLessonUnlocked } from './core/curriculum-progress.js';
@@ -115,6 +116,7 @@ function applyRoute(target) {
   if (name !== 'b2-speaking') B2Speaking.exitB2Speaking();
   if (name !== 'b2-mock') exitB2Mock();
   if (name !== 'milestone') Milestone.exitMilestone();
+  if (name !== 'level-check') LevelCheck.exitLevelCheck();
 
   if (name === 'lesson' && param) Lesson.startLesson(param);
   if (name === 'review') Review.openReview();
@@ -130,6 +132,7 @@ function applyRoute(target) {
   if (name === 'b2-speaking') B2Speaking.startB2Speaking();
   if (name === 'b2-mock') startB2Mock();
   if (name === 'milestone' && param) Milestone.startMilestone(param);
+  if (name === 'level-check') LevelCheck.openLevelCheck();
 
   route = { name, param };
   render();
@@ -390,6 +393,36 @@ app.addEventListener('click', (e) => {
     return;
   }
 
+  const lcLevel = target('[data-lc-level]');
+  if (lcLevel) {
+    if (LevelCheck.selectLevelCheck(lcLevel.dataset.lcLevel)) render();
+    return;
+  }
+  if (target('[data-lc-start]')) {
+    if (LevelCheck.startLevelCheck()) render();
+    return;
+  }
+  const lcPick = target('[data-lc-pick]');
+  if (lcPick) {
+    if (LevelCheck.pickLevelCheckAnswer(lcPick.dataset.lcPick)) render();
+    return;
+  }
+  if (target('[data-lc-play]')) {
+    if (LevelCheck.playLevelCheckAudio()) render();
+    return;
+  }
+  if (target('[data-lc-next]')) {
+    if (LevelCheck.nextLevelCheckQuestion()) {
+      render();
+      window.scrollTo(0, 0);
+    }
+    return;
+  }
+  if (target('[data-lc-back]')) {
+    LevelCheck.openLevelCheck();
+    render();
+    return;
+  }
   const milestoneAnswer = target('[data-milestone-answer]');
   if (milestoneAnswer) {
     if (Milestone.answerMilestone(milestoneAnswer.dataset.milestoneAnswer)) render();

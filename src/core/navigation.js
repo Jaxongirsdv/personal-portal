@@ -56,6 +56,7 @@ const SECTION_BY_ROUTE = {
   'b2-mock': 'exam-mocks',
   vocab: 'vocab',
   progress: 'progress',
+  'level-check': 'progress',
 };
 
 // Экраны английского и портала. Адрес настроек короткий: #/settings
@@ -84,6 +85,7 @@ const PUBLIC_ROUTE = {
   writing: 'foundation/writing',
   vocab: 'foundation/vocab',
   progress: 'foundation/progress',
+  'level-check': 'foundation/level-check',
   settings: 'settings',
   exam: 'exam/today',
   'exam-skills': 'exam/skills',
@@ -111,6 +113,10 @@ const SECTION_TABS = {
     { id: 'pronounce', label: 'Произношение' },
     { id: 'listening', label: 'Аудирование' },
     { id: 'writing', label: 'Письмо' },
+  ],
+  progress: [
+    { id: 'progress', label: 'Разбор' },
+    { id: 'level-check', label: 'Проверка уровня' },
   ],
 };
 

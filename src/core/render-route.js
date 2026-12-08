@@ -13,6 +13,7 @@ import * as Reading from '../views/reading.js';
 import { renderB2Speaking } from '../views/b2-speaking.js';
 import { renderB2Mock } from '../views/b2-mock.js';
 import { renderMilestone } from '../views/milestone.js';
+import { renderLevelCheck } from '../views/level-check.js';
 import { renderExam, renderExamErrors, renderExamMocks, renderExamReadiness, renderExamSkills } from '../views/exam.js';
 import { renderB2Objective } from '../views/b2-objective.js';
 import { renderB2Writing } from '../views/b2-writing.js';
@@ -29,6 +30,7 @@ const SCREEN_RENDERERS = {
   roadmap: () => renderRoadmap(),
   lesson: () => Lesson.renderLesson(),
   milestone: () => renderMilestone(),
+  'level-check': () => renderLevelCheck(),
   review: () => Review.renderReview(),
   pronounce: () => Pronounce.renderPronounce(),
   listening: () => Listening.renderListening(),
