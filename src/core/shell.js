@@ -12,6 +12,10 @@
  */
 import { SETTINGS, appHome, menuApps } from './apps.js';
 import { esc } from './ui.js';
+import { icon } from './icons.js';
+
+/** Встроенный пункт — SVG из общего набора; раздел с компьютера — свой значок, экранированный. */
+const itemIcon = (item) => (item.svg ? icon(item.svg) : esc(item.icon));
 import { navigationForProgram, primarySection, sectionTabs } from './navigation.js';
 
 const badge = (count) => (count ? `<span class="badge">${count}</span>` : '');
@@ -27,10 +31,10 @@ function menuItem(item, target, active, extra = '') {
 export function renderMainMenu({ activeApp, activeProgram, due = 0 }) {
   // Подписи разделов с компьютера приходят с локального сервера — экранируем и их
   const sections = menuApps().map((app) => `${menuItem(app, appHome(app.id, activeProgram), app.id === activeApp)}
-      <span aria-hidden="true">${esc(app.icon)}</span><span>${esc(app.label)}</span>${app.id === 'english' ? badge(due) : ''}
+      <span aria-hidden="true">${itemIcon(app)}</span><span>${esc(app.label)}</span>${app.id === 'english' ? badge(due) : ''}
     </button>`).join('');
   const settings = `${menuItem(SETTINGS, SETTINGS.id, activeApp === SETTINGS.id, ' nav-item--settings')}
-      <span aria-hidden="true">${SETTINGS.icon}</span><span>${SETTINGS.label}</span>
+      <span aria-hidden="true">${itemIcon(SETTINGS)}</span><span>${SETTINGS.label}</span>
     </button>`;
   return `<nav class="main-menu" aria-label="Разделы портала">${sections}${settings}</nav>`;
 }
@@ -52,7 +56,7 @@ export function renderEnglishNav({ routeName, activeProgram, due = 0 }) {
   const tabs = navigationForProgram(activeProgram).map((item) => {
     const active = item.id === activeSection;
     return `<button class="subnav__tab${active ? ' active' : ''}" data-nav="${esc(item.id)}"${active ? ' aria-current="page"' : ''}>
-      <span aria-hidden="true">${esc(item.icon)}</span><span>${esc(item.label)}</span>${item.id === 'review' ? badge(due) : ''}
+      <span aria-hidden="true">${itemIcon(item)}</span><span>${esc(item.label)}</span>${item.id === 'review' ? badge(due) : ''}
     </button>`;
   }).join('');
 

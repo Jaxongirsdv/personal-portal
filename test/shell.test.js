@@ -59,3 +59,12 @@ test('переключатель программы отмечает выбра�
   assert.ok(html.includes('data-program="exam" aria-pressed="true"'));
   assert.ok(html.includes('data-program="foundation" aria-pressed="false"'));
 });
+
+test('встроенные пункты меню рисуются SVG-иконками из общего набора', () => {
+  const english = renderEnglishNav({ routeName: 'dashboard', activeProgram: 'foundation' });
+  const main = renderMainMenu({ activeApp: 'english', activeProgram: 'foundation' });
+
+  assert.equal((english.match(/<svg class="icon"/g) || []).length, NAV.length);
+  assert.equal((main.match(/<svg class="icon"/g) || []).length, APPS.length + 1);
+  assert.ok(!english.includes('📖'), 'эмодзи в меню больше нет');
+});

@@ -2,19 +2,19 @@ import { PORTAL_ROUTES, appForRoute } from './apps.js';
 import { extensionAlias, extensionSection, extensionSections } from './extensions.js';
 
 export const NAV = [
-  { id: 'dashboard', icon: '☀️', label: 'Сегодня' },
-  { id: 'roadmap', icon: '🗺️', label: 'Курс' },
-  { id: 'review', icon: '🔁', label: 'Практика' },
-  { id: 'vocab', icon: '📖', label: 'Словарь' },
-  { id: 'progress', icon: '📈', label: 'Прогресс' },
+  { id: 'dashboard', icon: '☀️', svg: 'today', label: 'Сегодня' },
+  { id: 'roadmap', icon: '🗺️', svg: 'course', label: 'Курс' },
+  { id: 'review', icon: '🔁', svg: 'practice', label: 'Практика' },
+  { id: 'vocab', icon: '📖', svg: 'vocab', label: 'Словарь' },
+  { id: 'progress', icon: '📈', svg: 'progress', label: 'Прогресс' },
 ];
 
 export const EXAM_NAV = [
-  { id: 'exam', icon: '◎', label: 'Сегодня' },
-  { id: 'exam-skills', icon: '◇', label: 'Навыки' },
-  { id: 'exam-mocks', icon: '◷', label: 'Пробники' },
-  { id: 'exam-errors', icon: '!', label: 'Ошибки' },
-  { id: 'exam-readiness', icon: '△', label: 'Готовность' },
+  { id: 'exam', icon: '◎', svg: 'today', label: 'Сегодня' },
+  { id: 'exam-skills', icon: '◇', svg: 'skills', label: 'Навыки' },
+  { id: 'exam-mocks', icon: '◷', svg: 'mocks', label: 'Пробники' },
+  { id: 'exam-errors', icon: '!', svg: 'errors', label: 'Ошибки' },
+  { id: 'exam-readiness', icon: '△', svg: 'readiness', label: 'Готовность' },
 ];
 
 /**

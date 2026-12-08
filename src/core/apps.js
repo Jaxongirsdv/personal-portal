@@ -18,9 +18,9 @@
  */
 import { extensionSection, extensionSections } from './extensions.js';
 
-export const APPS = [{ id: 'english', icon: '🎓', label: 'Учительская' }];
+export const APPS = [{ id: 'english', icon: '🎓', svg: 'teacher', label: 'Учительская' }];
 
-export const SETTINGS = { id: 'settings', icon: '⚙️', label: 'Настройки' };
+export const SETTINGS = { id: 'settings', icon: '⚙️', svg: 'settings', label: 'Настройки' };
 
 /** Экраны портала. Остальные адреса принадлежат английскому. */
 export const PORTAL_ROUTES = ['settings'];
