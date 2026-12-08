@@ -27,7 +27,9 @@ let s = null;
 let readingStatus = 'all';
 let readingLevel = 'all';
 
-export function startReading() {
+/** С id — сразу этот текст (шаг из курса), без id — список или начатый текст. */
+export function startReading(id = null) {
+  if (id && s?.text?.id !== id && openText(id)) return;
   s = s?.text ? s : { text: null, phase: 'list', quiz: null };
 }
 

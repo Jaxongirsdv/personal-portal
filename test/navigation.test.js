@@ -18,29 +18,30 @@ test('навигация содержит уникальные идентифи�
 
   assert.equal(new Set(ids).size, ids.length);
   assert.ok(ids.includes('dashboard'));
-  assert.deepEqual(ids, ['dashboard', 'roadmap', 'review', 'vocab', 'progress']);
+  assert.deepEqual(ids, ['dashboard', 'roadmap', 'vocab']);
   assert.deepEqual(EXAM_NAV.map((item) => item.id), ['exam', 'exam-skills', 'exam-mocks', 'exam-errors', 'exam-readiness']);
-  assert.equal(navigationForProgram('exam'), EXAM_NAV);
+  assert.equal(navigationForProgram('exam'), NAV, 'экзамен — блок курса, своего меню нет');
   assert.equal(navigationForProgram('foundation'), NAV);
 });
 
 test('вложенные режимы остаются в своём основном разделе', () => {
   assert.equal(primarySection('listening'), 'review');
   assert.equal(primarySection('lesson'), 'roadmap');
-  assert.deepEqual(sectionTabs('reading').map((tab) => tab.id), ['roadmap', 'reading', 'dialogue']);
-  assert.equal(primarySection('b2-speaking'), 'exam-skills');
-  assert.equal(primarySection('b2-reading'), 'exam-skills');
-  assert.equal(primarySection('b2-listening'), 'exam-skills');
-  assert.equal(primarySection('b2-writing'), 'exam-skills');
-  assert.equal(primarySection('b2-full-mock'), 'exam-mocks');
+  assert.deepEqual(sectionTabs('reading'), [], 'чтение и диалоги — шаги курса, не вкладки');
+  assert.equal(primarySection('reading'), 'roadmap');
+  assert.equal(primarySection('b2-speaking'), 'roadmap');
+  assert.equal(primarySection('b2-reading'), 'roadmap');
+  assert.equal(primarySection('b2-listening'), 'roadmap');
+  assert.equal(primarySection('b2-writing'), 'roadmap');
+  assert.equal(primarySection('b2-full-mock'), 'roadmap');
   assert.deepEqual(sectionTabs('b2-speaking'), []);
   assert.ok(!sectionTabs('review').some((tab) => tab.id === 'b2-speaking'));
-  assert.equal(primarySection('exam'), 'exam');
-  assert.equal(primarySection('b2-mock'), 'exam-mocks');
+  assert.equal(primarySection('exam'), 'roadmap');
+  assert.equal(primarySection('b2-mock'), 'roadmap');
   assert.deepEqual(sectionTabs('exam'), []);
   assert.equal(programForRoute('dashboard'), 'foundation');
-  assert.equal(programForRoute('b2-reading'), 'exam');
-  assert.equal(programForRoute('exam-errors'), 'exam');
+  assert.equal(programForRoute('b2-reading'), 'foundation');
+  assert.equal(programForRoute('exam-errors'), 'foundation');
 });
 
 test('маршрут без параметра разбирается в имя экрана', () => {
@@ -98,4 +99,11 @@ test('экзаменационный центр имеет отдельный м
 test('запасной маршрут для пустого адреса можно задать явно', () => {
   assert.deepEqual(routeFromHash('', 'exam'), { name: 'exam', param: null });
   assert.deepEqual(routeFromHash('', 'dashboard'), { name: 'dashboard', param: null });
+});
+
+test('разбор прогресса живёт на «Сегодня», проверка уровня — в «Курсе»', () => {
+  assert.equal(primarySection('progress'), 'dashboard');
+  assert.equal(primarySection('level-check'), 'roadmap');
+  assert.deepEqual(sectionTabs('progress'), []);
+  assert.ok(!NAV.some((item) => item.id === 'progress'));
 });

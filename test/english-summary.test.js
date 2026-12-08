@@ -47,9 +47,9 @@ test('новичок: честно сказано, что он только на
   resetState();
   const text = englishSummary(loadState(), TODAY);
 
-  assert.match(text, /Уровень по урокам: A0/);
+  assert.match(text, /Уровень по урокам: A1/);
   assert.match(text, /только начинает/);
-  assert.match(text, /Следующий урок: «.+» \(A0\)/);
+  assert.match(text, /Следующий урок: «.+» \(A1\)/);
   assert.ok(!/Трудные слова|Практика|B2/.test(text), 'пустые разделы не выводятся');
 });
 
@@ -58,11 +58,11 @@ test('в сводке — то, что нужно преподавателю', (
   const text = englishSummary(loadState(), TODAY);
 
   assert.match(text, /Уровень по урокам: A1/);
-  assert.match(text, /A0 — 8 из 8/);
+  assert.match(text, /A1 — 14 из 20/, 'уроки A0 влиты в начало A1');
   assert.match(text, /серия 4 дн\.; за 14 дней занимался 2 дн\., повторений 32/);
   assert.match(text, /hello — привет, здравствуйте \(4\); goodbye — до свидания \(2\)/, 'обе стороны карточки складываются');
   assert.ok(!text.includes('hi — '), 'одна ошибка — ещё не трудное слово');
-  assert.match(text, /Слабо пройденные уроки: «.+» \(A0, 55%\)/);
+  assert.match(text, /Слабо пройденные уроки: «.+» \(A1, 55%\)/);
   assert.match(text, /Трудно произнести .*hi \(1 из 4\)/);
   assert.match(text, /письменных работ проверено 3, ошибок найдено 7/);
   assert.match(text, /Узкие места .*грамматика ни разу не повторялась/);

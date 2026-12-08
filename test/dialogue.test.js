@@ -85,7 +85,7 @@ test('офлайн-диалог проходит последовательно 
   assert.deepEqual(loadState().dialogue.completedScenarios, ['meeting']);
   assert.equal(loadState().dialogue.offlineCompleted, 1);
   DialogueView.leaveScenario();
-  assert.ok(DialogueView.renderDialogue().includes('1 из 1'));
+  assert.ok(DialogueView.renderDialogue().includes('1 из 3'));
   assert.ok(DialogueView.renderDialogue().includes('✓ Пройдено'));
   DialogueView.exitDialogue();
 });

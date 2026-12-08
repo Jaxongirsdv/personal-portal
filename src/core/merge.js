@@ -392,6 +392,7 @@ export function mergeState(local, remote, today) {
     listening: mergeCounters(local.listening, remote.listening, ['attempts', 'perfect']),
     writing: mergeCounters(local.writing, remote.writing, ['checked', 'errorsFound']),
     reading: mergeResults(local.reading, remote.reading),
+    lessonPractice: mergeResults(local.lessonPractice, remote.lessonPractice),
     audioTexts: mergeResults(local.audioTexts, remote.audioTexts),
     dialogue: mergeDialogue(local.dialogue, remote.dialogue),
     b2Practice: mergeCounters(local.b2Practice, remote.b2Practice, ['speakingDone']),

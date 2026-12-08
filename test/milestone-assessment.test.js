@@ -68,7 +68,7 @@ test('высокий общий балл не скрывает провал от
 });
 
 test('уровень подтверждается только при общем и секционных порогах', () => {
-  const { questions } = buildMilestoneAssessment(CURRICULUM[4], seeded(8));
+  const { questions } = buildMilestoneAssessment(CURRICULUM.find((l) => l.code === 'B2'), seeded(8));
   const answers = questions.map(() => true);
   answers[0] = false;
   answers[6] = false;

@@ -1,4 +1,10 @@
 import { VOCAB_BY_ID } from './vocab.js';
+import { A1_EXTRA_BY_LESSON } from './vocab-a1.js';
+import { A2_EXTRA_BY_LESSON } from './vocab-a2.js';
+import { B1_EXTRA_BY_LESSON } from './vocab-b1.js';
+import { B2_EXTRA_BY_LESSON } from './vocab-b2.js';
+
+const EXTRA_BY_LESSON = { ...A1_EXTRA_BY_LESSON, ...A2_EXTRA_BY_LESSON, ...B1_EXTRA_BY_LESSON, ...B2_EXTRA_BY_LESSON };
 
 /**
  * Учебная программа: уровни → юниты → уроки.
@@ -13,7 +19,7 @@ import { VOCAB_BY_ID } from './vocab.js';
  *   translate — напечатать перевод
  */
 
-export const CURRICULUM = [
+export const ALL_LEVELS = [
   {
     id: 'a0',
     code: 'A0',
@@ -2674,11 +2680,45 @@ export const CURRICULUM = [
   },
 ];
 
+// Тематические слова A1–B2 добавляются к урокам после их собственных
+for (const level of ALL_LEVELS) {
+  for (const unit of level.units) {
+    for (const lesson of unit.lessons) {
+      const extra = EXTRA_BY_LESSON[lesson.id];
+      if (extra) lesson.vocab = [...lesson.vocab, ...extra.filter((id) => !lesson.vocab.includes(id))];
+    }
+  }
+}
+
+/**
+ * Уровни, которые сейчас показывает курс. A0 и C1 скрыты, но их уроки
+ * и прогресс остаются: чтобы вернуть, достаточно дописать код сюда.
+ */
+export const ACTIVE_LEVEL_CODES = ['A1', 'A2', 'B1', 'B2'];
+
+/**
+ * Уроки скрытых уровней не пропадают, а вливаются в соседний открытый:
+ * A0 — в начало A1, C1 — в конец B2.
+ */
+const MERGE_INTO = { A0: { into: 'A1', at: 'start' }, C1: { into: 'B2', at: 'end' } };
+
+export const CURRICULUM = ALL_LEVELS
+  .filter((level) => ACTIVE_LEVEL_CODES.includes(level.code))
+  .map((level) => {
+    let units = level.units;
+    for (const [code, rule] of Object.entries(MERGE_INTO)) {
+      if (rule.into !== level.code || ACTIVE_LEVEL_CODES.includes(code)) continue;
+      const extra = ALL_LEVELS.find((item) => item.code === code)?.units || [];
+      units = rule.at === 'start' ? [...extra, ...units] : [...units, ...extra];
+    }
+    return { ...level, units };
+  });
+
 /* ---------- Хелперы ---------- */
 
-export function allLessons() {
+export function allLessons(levels = CURRICULUM) {
   const out = [];
-  for (const level of CURRICULUM) {
+  for (const level of levels) {
     for (const unit of level.units) {
       for (const lesson of unit.lessons) {
         out.push({ ...lesson, levelId: level.id, levelCode: level.code, unitId: unit.id, unitTitle: unit.title });
@@ -2689,11 +2729,11 @@ export function allLessons() {
 }
 
 export function findLesson(id) {
-  return allLessons().find((l) => l.id === id);
+  return allLessons().find((l) => l.id === id) || allLessons(ALL_LEVELS).find((l) => l.id === id);
 }
 
 export function findLevel(id) {
-  return CURRICULUM.find((l) => l.id === id);
+  return CURRICULUM.find((l) => l.id === id) || ALL_LEVELS.find((l) => l.id === id);
 }
 
 /** Следующий незавершённый урок — то, что портал предлагает на главной. */
@@ -2710,7 +2750,7 @@ export function nextLesson(completedMap) {
  */
 export function unlockedVocabIds(completedMap) {
   const ids = new Set();
-  for (const lesson of allLessons()) {
+  for (const lesson of allLessons(ALL_LEVELS)) {
     if (!completedMap[lesson.id]) continue;
     for (const id of lesson.vocab) ids.add(id);
   }
@@ -2736,7 +2776,7 @@ export function listeningPhrases(completedMap) {
     list.push({ en, ru, source });
   };
 
-  for (const lesson of allLessons()) {
+  for (const lesson of allLessons(ALL_LEVELS)) {
     if (!completedMap[lesson.id]) continue;
 
     for (const block of lesson.theory) {

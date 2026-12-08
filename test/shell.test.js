@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { APPS } from '../src/core/apps.js';
-import { EXAM_NAV, NAV } from '../src/core/navigation.js';
+import { NAV } from '../src/core/navigation.js';
 import { renderEnglishNav, renderMainMenu } from '../src/core/shell.js';
 
 const buttons = (html, cls) => [...html.matchAll(new RegExp(`<button class="${cls}[^"]*"[^>]*>`, 'g'))].map((match) => match[0]);
@@ -20,9 +20,9 @@ test('главное меню: разделы и настройки, текущ�
   assert.ok(current(tags)[0].includes('data-nav="settings"'));
 });
 
-test('английский в меню открывается в последней программе', () => {
+test('английский в меню всегда открывается на «Сегодня»', () => {
   const nav = (program) => renderMainMenu({ activeApp: 'settings', activeProgram: program });
-  assert.ok(nav('exam').includes('data-nav="exam"'));
+  assert.ok(nav('exam').includes('data-nav="dashboard"'));
   assert.ok(nav('foundation').includes('data-nav="dashboard"'));
 });
 
@@ -34,30 +34,31 @@ test('число карточек к повторению видно у англ
   assert.ok(!renderMainMenu({ activeApp: 'settings', activeProgram: 'foundation' }).includes('class="badge"'));
 });
 
-test('меню английского показывает экраны выбранной программы', () => {
+test('экраны экзамена B2 живут внутри «Курса»', () => {
   const base = buttons(renderEnglishNav({ routeName: 'vocab', activeProgram: 'foundation' }), 'subnav__tab');
   const exam = buttons(renderEnglishNav({ routeName: 'exam-skills', activeProgram: 'exam' }), 'subnav__tab');
 
   assert.deepEqual(base.map((tag) => tag.match(/data-nav="([^"]+)"/)[1]), NAV.map((item) => item.id));
-  assert.deepEqual(exam.map((tag) => tag.match(/data-nav="([^"]+)"/)[1]), EXAM_NAV.map((item) => item.id));
+  assert.deepEqual(exam.map((tag) => tag.match(/data-nav="([^"]+)"/)[1]), NAV.map((item) => item.id));
   assert.ok(current(base)[0].includes('data-nav="vocab"'));
-  assert.ok(current(exam)[0].includes('data-nav="exam-skills"'));
+  assert.ok(current(exam)[0].includes('data-nav="roadmap"'));
 });
 
 test('вложенный экран подсвечивает свою вкладку и показывает режимы раздела', () => {
   const html = renderEnglishNav({ routeName: 'listening', activeProgram: 'foundation' });
 
-  assert.ok(current(buttons(html, 'subnav__tab'))[0].includes('data-nav="review"'));
+  assert.ok(!buttons(html, 'subnav__tab').some((tag) => tag.includes('data-nav="review"')), '«Практики» в меню нет');
+  const lesson = renderEnglishNav({ routeName: 'practice', activeProgram: 'foundation' });
+  assert.ok(current(buttons(lesson, 'subnav__tab'))[0].includes('data-nav="roadmap"'), 'практика урока — часть курса');
   assert.ok(html.includes('class="section-tabs"'));
   assert.ok(html.includes('<button class="section-tab active" data-nav="listening">'));
   assert.ok(!renderEnglishNav({ routeName: 'vocab', activeProgram: 'foundation' }).includes('section-tabs'));
 });
 
-test('переключатель программы отмечает выбранную', () => {
+test('переключателя программ больше нет', () => {
   const html = renderEnglishNav({ routeName: 'exam', activeProgram: 'exam' });
 
-  assert.ok(html.includes('data-program="exam" aria-pressed="true"'));
-  assert.ok(html.includes('data-program="foundation" aria-pressed="false"'));
+  assert.ok(!html.includes('data-program'));
 });
 
 test('встроенные пункты меню рисуются SVG-иконками из общего набора', () => {

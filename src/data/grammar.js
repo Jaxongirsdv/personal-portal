@@ -15,7 +15,7 @@
  * то же предложение работает строже, чем в уроке.
  */
 
-import { allLessons } from './curriculum.js';
+import { ALL_LEVELS, allLessons } from './curriculum.js';
 
 /** Русскую фразу берём из кавычек: «Мы живём здесь» → Мы живём здесь. */
 function extractRu(prompt) {
@@ -36,7 +36,7 @@ function extractHint(prompt) {
 
 function build() {
   const items = [];
-  for (const lesson of allLessons()) {
+  for (const lesson of allLessons(ALL_LEVELS)) {
     lesson.exercises.forEach((ex, i) => {
       if (ex.type !== 'translate' && ex.type !== 'order') return;
       items.push({

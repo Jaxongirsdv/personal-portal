@@ -1,5 +1,11 @@
 import { loadState } from '../core/storage.js';
 import { CURRICULUM } from '../data/curriculum.js';
+import { TEXTS } from '../data/reading.js';
+import { SCENARIOS } from '../core/dialogue.js';
+import { examProfile } from '../core/b2-readiness.js';
+import { findLevelCheck } from '../data/level-check.js';
+import { lastLevelCheck, recordPercent } from '../core/level-check.js';
+import { isPracticeDone, needsPractice, PRACTICE_PASS } from '../core/lesson-practice.js';
 import { reviewDebt } from '../core/analytics.js';
 import {
   isLessonUnlocked,
@@ -40,6 +46,99 @@ function debtCallout(state) {
     </div>`;
 }
 
+/**
+ * Чтение и диалоги уровня — шаги в конце блока, после уроков.
+ * Скрытые уровни (A0, C1) свои тексты отдают ближайшему открытому:
+ * материалы A0 встают в A1, C1 — в B2. Шаги не запирают проверку уровня.
+ */
+function practiceFor(level) {
+  const codes = CURRICULUM.map((item) => item.code);
+  const home = (code) => {
+    if (codes.includes(code)) return code;
+    return code < codes[0] ? codes[0] : codes[codes.length - 1];
+  };
+  return {
+    texts: TEXTS.filter((text) => home(text.level) === level.code),
+    scenarios: SCENARIOS.filter((scenario) => home(scenario.from) === level.code),
+  };
+}
+
+function practiceRows(state, level) {
+  const { texts, scenarios } = practiceFor(level);
+  if (!texts.length && !scenarios.length) return '';
+  const read = state.reading || {};
+  const talked = new Set(state.dialogue?.completedScenarios || []);
+  const row = (route, done, label, title, meta) => `
+    <button class="lesson-row lesson-row--practice" data-nav="${esc(route)}">
+      <span class="lesson-check${done ? ' done' : ''}">${done ? '✓' : '→'}</span>
+      <span style="flex:1"><span class="faint">${label}:</span> ${esc(title)}</span>
+      <span class="faint">${esc(meta)}</span>
+    </button>`;
+  const done = texts.filter((text) => read[text.id]).length + scenarios.filter((sc) => talked.has(sc.id)).length;
+  const total = texts.length + scenarios.length;
+  return `
+    <div class="unit">
+      <div class="unit-icon">💬</div>
+      <div style="flex:1">
+        <div class="unit-title">Чтение и разговор</div>
+        <div class="unit-meta">${done} из ${total} пройдено · закрепляют уровень</div>
+      </div>
+      <button class="btn btn-ghost" data-toggle-unit="practice-${esc(level.id)}">Шаги</button>
+    </div>
+    <div data-unit-body="practice-${esc(level.id)}" hidden style="padding-left:46px">
+      ${texts.map((text) => row(`reading:${text.id}`, !!read[text.id], 'Чтение', text.title, read[text.id]?.score != null ? `${read[text.id].score}%` : 'текст + вопросы')).join('')}
+      ${scenarios.map((sc) => row(`dialogue:${sc.id}`, talked.has(sc.id), 'Диалог', sc.title, 'разговор')).join('')}
+    </div>`;
+}
+
+/** Независимая проверка уровня (чтение и аудирование) — в карточке своего уровня. */
+function levelCheckRow(state, level) {
+  if (!findLevelCheck(level.code)) return '';
+  const last = lastLevelCheck(state, level.code);
+  return `
+    <button class="lesson-row lesson-row--practice" data-nav="level-check:${esc(level.code)}">
+      <span class="lesson-check${last?.passed ? ' done' : ''}">${last?.passed ? '✓' : '→'}</span>
+      <span style="flex:1"><span class="faint">Проверка уровня:</span> ${esc(level.code)} — чтение и аудирование</span>
+      <span class="faint">${last ? `${last.passed ? 'подтверждён' : 'не подтверждён'} · чтение ${recordPercent(last, 'Reading')}%, аудирование ${recordPercent(last, 'Listening')}%` : 'без подсказок, с отчётом'}</span>
+    </button>`;
+}
+
+/** Финальный блок курса: экзамен B2. Открывается после проверки уровня B2. */
+function examBlock(state) {
+  const last = CURRICULUM[CURRICULUM.length - 1];
+  const open = !!state.milestones?.[last.id]?.passed;
+  const profile = examProfile(state);
+  const steps = [
+    ['exam', 'План на сегодня', 'фокус дня и срок экзамена'],
+    ['b2-reading', 'Чтение B2', 'тексты формата экзамена'],
+    ['b2-listening', 'Аудирование B2', 'записи формата экзамена'],
+    ['b2-writing', 'Письмо B2', 'эссе с проверкой'],
+    ['b2-speaking', 'Говорение B2', 'ответы вслух'],
+    ['b2-mock', 'Диагностика', 'короткий пробник'],
+    ['b2-full-mock', 'Полный пробник', 'все части экзамена'],
+    ['exam-errors', 'Ошибки', 'разбор ошибок экзамена'],
+    ['exam-readiness', 'Отчёт готовности', 'навыки на уровне B2'],
+  ];
+  return `
+    <div id="level-exam" class="level-card level-card--exam${open ? ' level-card--current' : ' level-card--locked'}">
+      <div class="level-head">
+        <span class="level-code">Экз</span>
+        <strong style="font-size:17px">Экзамен</strong>
+        <span class="level-status level-status--${open ? 'current' : 'locked'}">${open ? 'Финальный блок' : 'Закрыт'}</span>
+        <span class="faint" style="margin-left:auto">${profile.confirmed} / ${profile.total} навыков</span>
+      </div>
+      <div class="faint" style="margin-bottom:12px">Последний этап курса: экзаменационные задания по четырём навыкам, пробники и отчёт.</div>
+      ${open
+        ? steps.map(([route, title, meta]) => `
+          <button class="lesson-row" data-nav="${route}">
+            <span class="lesson-check">→</span>
+            <span style="flex:1">${title}</span>
+            <span class="faint">${meta}</span>
+          </button>`).join('')
+        : `<div class="curriculum-lock"><strong>Откроется после проверки уровня ${esc(last.code)}</strong><span>Сначала пройди уроки ${esc(last.code)} и сдай проверку уровня.</span></div>`}
+    </div>`;
+}
+
 export function renderRoadmap() {
   const state = loadState();
   // Уроки курса, по которым пройдено занятие с учителем: оно засчитано в курс
@@ -48,11 +147,11 @@ export function renderRoadmap() {
 
   return `
     <div class="roadmap-head">
-      <div><span class="eyebrow">Твой маршрут</span><h1>Дорожная карта</h1><p class="subtitle">От нуля до Advanced. Каждый этап открывает следующий.</p></div>
+      <div><span class="eyebrow">Твой маршрут</span><h1>Дорожная карта</h1><p class="subtitle">От A1 до экзамена. Каждый уровень заканчивается чтением, диалогами и проверкой.</p></div>
       ${next ? `<div class="roadmap-next">
         <span>Сейчас в работе · ${esc(next.level.code)}</span>
-        <strong>${next.type === 'lesson' ? esc(next.lesson.title) : `Проверка уровня ${esc(next.level.code)}`}</strong>
-        <button class="btn btn-primary" data-nav="${esc(next.route)}">Продолжить ${esc(next.level.code)} →</button>
+        <strong>${next.type === 'lesson' ? esc(next.lesson.title) : next.type === 'practice' ? `Практика: ${esc(next.lesson.title)}` : next.type === 'exam' ? 'Экзамен — финальный блок' : `Проверка уровня ${esc(next.level.code)}`}</strong>
+        <button class="btn btn-primary" data-nav="${esc(next.route)}">${next.type === 'exam' ? 'Открыть экзамен' : `Продолжить ${esc(next.level.code)}`} →</button>
       </div>` : '<div class="roadmap-next roadmap-next--done"><span>Маршрут завершён</span><strong>Все уровни пройдены</strong></div>'}
     </div>
 
@@ -68,6 +167,9 @@ export function renderRoadmap() {
           <small>${status === 'locked' ? '—' : `${done}/${total}`}</small>
         </button>`;
       }).join('')}
+      <button class="level-ribbon__item level-ribbon__item--${state.milestones?.[CURRICULUM[CURRICULUM.length - 1].id]?.passed ? 'current' : 'locked'}" data-roadmap-jump="exam">
+        <strong>Экз.</strong><span>Экзамен</span><small>финал</small>
+      </button>
     </nav>
 
     <div class="roadmap-level-label"><span>Уровни курса</span><small>Пройденные уровни свёрнуты — нажми «Показать»</small></div>
@@ -126,13 +228,24 @@ export function renderRoadmap() {
                         <button class="lesson-row${unlocked ? '' : ' lesson-row--locked'}" ${unlocked ? `data-nav="lesson:${esc(lesson.id)}"` : 'disabled'}>
                           <span class="lesson-check${isDone ? ' done' : needsWork ? ' needs-work' : ''}">${isDone ? '✓' : needsWork ? '!' : unlocked ? '→' : '×'}</span>
                           <span style="flex:1">${esc(lesson.title)}${teacherDone.has(lesson.id) ? ' <span class="lesson-row__teacher" title="Занятие с учителем по этой теме пройдено и засчитано в курс">🧑‍🏫</span>' : ''}</span>
-                          <span class="faint">${needsWork ? `${state.lessons[lesson.id].score || 0}% · закрепить` : unlocked ? `${lesson.duration} мин` : 'сначала 80% в предыдущем'}</span>
-                        </button>`;
+                          <span class="faint">${needsWork ? `${state.lessons[lesson.id].score || 0}% · закрепить` : unlocked ? `${lesson.duration} мин` : 'сначала урок и практика'}</span>
+                        </button>
+                        ${isDone && needsPractice(lesson.id) ? (() => {
+                          const practice = state.lessonPractice?.[lesson.id];
+                          const passed = isPracticeDone(state, lesson.id);
+                          return `<button class="lesson-row lesson-row--practice lesson-row--sub" data-nav="practice:${esc(lesson.id)}">
+                            <span class="lesson-check${passed ? ' done' : ' needs-work'}">${passed ? '✓' : '!'}</span>
+                            <span style="flex:1">Практика урока</span>
+                            <span class="faint">${passed ? `${practice.score}%` : practice ? `${practice.score}% · нужно ${PRACTICE_PASS}%` : 'обязательно'}</span>
+                          </button>`;
+                        })() : ''}`;
                     })
                     .join('')}
                 </div>`;
             })
             .join('') : '<div class="curriculum-lock"><strong>Уровень пока закрыт</strong><span>Сдай проверку предыдущего уровня, чтобы продолжить.</span></div>'}
+          ${levelUnlocked ? practiceRows(state, level) : ''}
+          ${levelCheckRow(state, level)}
 
           ${levelUnlocked ? `<div class="milestone-row${milestoneUnlocked ? ' milestone-row--open' : ''}${milestone?.passed ? ' milestone-row--done' : ''}">
             <div class="milestone-row__icon">${milestone?.passed ? '✓' : milestoneUnlocked ? 'M' : '×'}</div>
@@ -142,5 +255,7 @@ export function renderRoadmap() {
           </div>
         </div>`;
     }).join('')}
+
+    ${examBlock(state)}
   `;
 }

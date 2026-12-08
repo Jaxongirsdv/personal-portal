@@ -48,17 +48,17 @@ test('экраны портала не переключают программу
     assert.equal(programForRoute(id, 'exam'), 'exam', id);
     assert.equal(programForRoute(id, 'foundation'), 'foundation', id);
   }
-  // Свои экраны английского переключают программу, как и раньше
-  assert.equal(programForRoute('b2-reading', 'foundation'), 'exam');
+  // Экзамен B2 — финальный блок курса, отдельной программы больше нет
+  assert.equal(programForRoute('b2-reading', 'foundation'), 'foundation');
   assert.equal(programForRoute('dashboard', 'exam'), 'foundation');
 });
 
-test('пункт английского возвращает в последнюю программу', () => {
-  assert.equal(appHome('english', 'exam'), 'exam');
+test('пункт английского всегда ведёт на «Сегодня»', () => {
+  assert.equal(appHome('english', 'exam'), 'dashboard');
   assert.equal(appHome('english', 'foundation'), 'dashboard');
   assert.equal(appHome('english'), 'dashboard');
   assert.equal(appHome('settings', 'exam'), 'settings');
-  assert.equal(appHome('nonexistent', 'exam'), 'exam');
+  assert.equal(appHome('nonexistent', 'exam'), 'dashboard');
   assert.equal(appById('settings'), SETTINGS);
   assert.equal(appById('nonexistent').id, 'english');
 });

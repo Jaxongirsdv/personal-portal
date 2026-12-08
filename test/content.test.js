@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const { VOCAB, VOCAB_BY_ID } = await import('../src/data/vocab.js');
-const { CURRICULUM, allLessons, unlockedVocabIds, listeningPhrases, nextLesson } = await import(
+const { ALL_LEVELS, CURRICULUM, allLessons, unlockedVocabIds, listeningPhrases, nextLesson } = await import(
   '../src/data/curriculum.js'
 );
 
@@ -199,9 +199,49 @@ test('пропущенный в середине урок снова стано�
 
 test('уровни идут по возрастанию и имеют цель', () => {
   const codes = CURRICULUM.map((l) => l.code);
-  assert.deepEqual(codes, ['A0', 'A1', 'A2', 'B1', 'B2', 'C1']);
+  assert.deepEqual(codes, ['A1', 'A2', 'B1', 'B2'], 'A0 и C1 скрыты');
+  assert.deepEqual(ALL_LEVELS.map((l) => l.code), ['A0', 'A1', 'A2', 'B1', 'B2', 'C1'], 'данные скрытых уровней на месте');
   for (const level of CURRICULUM) {
     assert.ok(level.goal, `у уровня ${level.code} не задана цель`);
     assert.ok(level.units.length, `у уровня ${level.code} нет юнитов`);
+  }
+});
+
+test('A1 даёт не меньше 400 слов, у каждого урока со словами — от 12', () => {
+  const a1 = CURRICULUM.find((l) => l.code === 'A1');
+  const ids = new Set(allLessons().filter((l) => l.levelCode === 'A1').flatMap((l) => l.vocab));
+  assert.ok(ids.size >= 400, `слов A1: ${ids.size}`);
+  for (const unit of a1.units) for (const lesson of unit.lessons) {
+    if (lesson.vocab.length) assert.ok(lesson.vocab.length >= 12, `${lesson.id}: ${lesson.vocab.length}`);
+  }
+  const ens = VOCAB.map((w) => w.en.toLowerCase());
+  assert.equal(new Set(ens).size, ens.length, 'одно английское слово — одна карточка');
+});
+
+test('A2 даёт не меньше 250 слов, у каждого урока — от 20', () => {
+  const lessons = allLessons().filter((l) => l.levelCode === 'A2');
+  const ids = new Set(lessons.flatMap((l) => l.vocab));
+  assert.ok(ids.size >= 250, `слов A2: ${ids.size}`);
+  for (const lesson of lessons) assert.ok(lesson.vocab.length >= 20, `${lesson.id}: ${lesson.vocab.length}`);
+});
+
+test('B1 даёт не меньше 250 слов, у каждого урока — от 20', () => {
+  const lessons = allLessons().filter((l) => l.levelCode === 'B1');
+  const ids = new Set(lessons.flatMap((l) => l.vocab));
+  assert.ok(ids.size >= 250, `слов B1: ${ids.size}`);
+  for (const lesson of lessons) assert.ok(lesson.vocab.length >= 20, `${lesson.id}: ${lesson.vocab.length}`);
+});
+
+test('B2 даёт не меньше 330 слов, у каждого урока — от 17', () => {
+  const lessons = allLessons().filter((l) => l.levelCode === 'B2');
+  const ids = new Set(lessons.flatMap((l) => l.vocab));
+  assert.ok(ids.size >= 330, `слов B2: ${ids.size}`);
+  for (const lesson of lessons) assert.ok(lesson.vocab.length >= 17, `${lesson.id}: ${lesson.vocab.length}`);
+});
+
+test('у всех слов словаря есть перевод, транскрипция и пример с переводом', () => {
+  for (const w of VOCAB) {
+    assert.ok(w.en && w.ru && w.ipa && w.example && w.exampleRu, w.id);
+    assert.ok(VOCAB_BY_ID[w.id] === w, `id «${w.id}» не уникален`);
   }
 });

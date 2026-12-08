@@ -8,7 +8,7 @@ const KEY = 'english-portal:v1';
 const DEFAULT_STATE = {
   createdAt: null,
   onboardingDone: false,
-  level: 'A0',
+  level: 'A1',
   xp: 0,
   streak: 0,
   lastStudyDate: null,
@@ -30,6 +30,7 @@ const DEFAULT_STATE = {
   listening: { attempts: 0, perfect: 0 },
   /** id текста -> { score, at } — чтение и аудирование хранятся отдельно */
   reading: {},
+  lessonPractice: {},
   audioTexts: {},
   /** { checked, errorsFound } — статистика проверок письма */
   writing: { checked: 0, errorsFound: 0 },
@@ -87,6 +88,7 @@ export function loadState() {
     state.pronunciation = state.pronunciation || {};
     state.listening = state.listening || { attempts: 0, perfect: 0 };
     state.reading = state.reading || {};
+    state.lessonPractice = state.lessonPractice || {};
     state.audioTexts = state.audioTexts || {};
     state.writing = state.writing || { checked: 0, errorsFound: 0 };
     state.milestones = state.milestones || {};
@@ -276,7 +278,7 @@ function validateBackup(parsed) {
 
   if (parsed.listening !== undefined) assertStats(parsed.listening, 'listening', ['attempts', 'perfect']);
   if (parsed.writing !== undefined) assertStats(parsed.writing, 'writing', ['checked', 'errorsFound']);
-  for (const name of ['reading', 'audioTexts']) {
+  for (const name of ['reading', 'audioTexts', 'lessonPractice']) {
     assertRecordMap(parsed[name], name, (result, field) => {
       if (!isRecord(result) || !isFiniteNonNegative(result.score || 0)) throw new Error(`invalid-backup-${field}`);
     });

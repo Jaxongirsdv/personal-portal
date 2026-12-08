@@ -46,8 +46,8 @@ export function appById(id) {
  * Куда ведёт пункт меню. Английский открывается в той программе,
  * в которой человек занимался последним.
  */
-export function appHome(appId, activeProgram = 'foundation') {
+export function appHome(appId) {
   const { id } = appById(appId);
-  if (id === 'english') return activeProgram === 'exam' ? 'exam' : 'dashboard';
+  if (id === 'english') return 'dashboard';
   return id;
 }

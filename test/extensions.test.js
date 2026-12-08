@@ -161,9 +161,9 @@ test('учителя — вкладка «Учительской» между «
   assert.equal(programForRoute('classroom', 'exam'), 'foundation', 'уроки учителей идут по базовому курсу');
   assert.deepEqual(
     navigationForProgram('foundation').map((item) => item.id),
-    ['dashboard', 'roadmap', 'classroom', 'review', 'vocab', 'progress'],
+    ['dashboard', 'roadmap', 'classroom', 'vocab'],
   );
-  assert.equal(navigationForProgram('exam'), EXAM_NAV);
+  assert.deepEqual(navigationForProgram('exam'), navigationForProgram('foundation'));
 
   const tabs = renderEnglishNav({ routeName: 'classroom', activeProgram: 'foundation' });
   assert.match(tabs, /class="subnav__tab active" data-nav="classroom" aria-current="page"/);

@@ -1630,3 +1630,29 @@ table.theory tr:last-child td { border-bottom: none; }
     transition-duration: .01ms !important;
   }
 }
+
+/* ---------- Практика урока ---------- */
+.lesson-row--sub { margin-left: 24px; width: calc(100% - 24px); }
+.lp-head { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
+.lp-head h2 { margin: 0; }
+.lp-stages { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--space-2); }
+.lp-stage { padding: 4px 10px; border-radius: 999px; font-size: 13px; background: var(--surface-2, rgba(0,0,0,.05)); color: var(--text-faint); }
+.lp-stage--active { background: var(--accent); color: #fff; }
+.lp-stage--done { color: var(--green-text); }
+.lp-card { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
+.lp-label { margin: 0; font-weight: 600; }
+.lp-prompt { font-size: 26px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.lp-prompt--ru { font-size: 20px; }
+.lp-options { display: grid; gap: 8px; }
+.lp-option { text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border, rgba(0,0,0,.12)); background: var(--surface, #fff); color: inherit; font: inherit; cursor: pointer; }
+.lp-option:hover:not(:disabled) { border-color: var(--accent); }
+.lp-option--right { border-color: var(--green-text); background: rgba(36,116,106,.12); }
+.lp-option--wrong { border-color: var(--accent-text); background: rgba(184,78,51,.12); }
+.lp-input { width: 100%; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--border, rgba(0,0,0,.15)); background: var(--surface, #fff); color: inherit; box-sizing: border-box; }
+.lp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.lp-play { justify-self: start; }
+.lp-feedback { display: grid; gap: 4px; padding: 10px 14px; border-radius: 10px; }
+.lp-feedback--ok { background: rgba(36,116,106,.12); color: var(--green-text); }
+.lp-feedback--bad { background: rgba(184,78,51,.12); color: var(--accent-text); }
+.lp-error { color: var(--accent-text); margin: 0; }
+.lp-result h1 { font-size: 48px; margin: 8px 0; }

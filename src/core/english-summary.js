@@ -65,7 +65,7 @@ function hasExamProgress(state) {
 export function englishSummary(state = loadState(), today = new Date()) {
   const lines = [];
   const exam = state.settings?.activeProgram === 'exam';
-  lines.push(`Программа: ${exam ? 'подготовка к экзамену B2' : '«База», от A0 до C1'}. Уровень по урокам: ${state.level || 'A0'}.`);
+  lines.push(`Программа: ${exam ? 'подготовка к экзамену B2' : 'курс от A1 до финального экзамена'}. Уровень по урокам: ${state.level || 'A0'}.`);
 
   const levels = levelProgress(state).filter((l) => l.done > 0);
   if (levels.length) {
@@ -75,7 +75,9 @@ export function englishSummary(state = loadState(), today = new Date()) {
   }
   const next = nextCurriculumStep(state);
   if (next?.type === 'lesson') lines.push(`Следующий урок: «${next.lesson.title}» (${next.level.code}).`);
+  else if (next?.type === 'practice') lines.push(`Следующий шаг: практика по уроку «${next.lesson.title}».`);
   else if (next?.type === 'milestone') lines.push(`Следующий шаг: контрольная уровня ${next.level.code}.`);
+  else if (next?.type === 'exam') lines.push('Следующий шаг: финальный блок курса — экзамен.');
 
   const days = activity(state, 14, today);
   const studied = days.filter((d) => d.count > 0);

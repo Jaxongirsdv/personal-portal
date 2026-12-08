@@ -4,9 +4,7 @@ import { extensionAlias, extensionSection, extensionSections } from './extension
 export const NAV = [
   { id: 'dashboard', icon: '☀️', svg: 'today', label: 'Сегодня' },
   { id: 'roadmap', icon: '🗺️', svg: 'course', label: 'Курс' },
-  { id: 'review', icon: '🔁', svg: 'practice', label: 'Практика' },
   { id: 'vocab', icon: '📖', svg: 'vocab', label: 'Словарь' },
-  { id: 'progress', icon: '📈', svg: 'progress', label: 'Прогресс' },
 ];
 
 export const EXAM_NAV = [
@@ -23,7 +21,6 @@ export const EXAM_NAV = [
  * таких вкладок нет, и меню остаётся прежним.
  */
 export function navigationForProgram(program) {
-  if (program === 'exam') return EXAM_NAV;
   const extra = extensionSections()
     .filter((section) => section.parent === 'english')
     .map(({ id, icon, label }) => ({ id, icon, label }));
@@ -34,29 +31,30 @@ export function navigationForProgram(program) {
 
 const SECTION_BY_ROUTE = {
   dashboard: 'dashboard',
-  exam: 'exam',
-  'exam-skills': 'exam-skills',
-  'exam-mocks': 'exam-mocks',
-  'exam-errors': 'exam-errors',
-  'exam-readiness': 'exam-readiness',
+  exam: 'roadmap',
+  'exam-skills': 'roadmap',
+  'exam-mocks': 'roadmap',
+  'exam-errors': 'roadmap',
+  'exam-readiness': 'roadmap',
   roadmap: 'roadmap',
   lesson: 'roadmap',
   milestone: 'roadmap',
+  practice: 'roadmap',
   reading: 'roadmap',
   dialogue: 'roadmap',
   review: 'review',
   pronounce: 'review',
   listening: 'review',
   writing: 'review',
-  'b2-reading': 'exam-skills',
-  'b2-listening': 'exam-skills',
-  'b2-writing': 'exam-skills',
-  'b2-speaking': 'exam-skills',
-  'b2-full-mock': 'exam-mocks',
-  'b2-mock': 'exam-mocks',
+  'b2-reading': 'roadmap',
+  'b2-listening': 'roadmap',
+  'b2-writing': 'roadmap',
+  'b2-speaking': 'roadmap',
+  'b2-full-mock': 'roadmap',
+  'b2-mock': 'roadmap',
   vocab: 'vocab',
-  progress: 'progress',
-  'level-check': 'progress',
+  progress: 'dashboard',
+  'level-check': 'roadmap',
 };
 
 // Экраны английского и портала. Адрес настроек короткий: #/settings
@@ -77,6 +75,7 @@ const PUBLIC_ROUTE = {
   roadmap: 'foundation/course',
   lesson: 'foundation/lesson',
   milestone: 'foundation/milestone',
+  practice: 'foundation/lesson-practice',
   reading: 'foundation/reading',
   dialogue: 'foundation/dialogue',
   review: 'foundation/practice',
@@ -103,20 +102,11 @@ const PUBLIC_ROUTE = {
 const INTERNAL_ROUTE = Object.fromEntries(Object.entries(PUBLIC_ROUTE).map(([internal, publicName]) => [publicName, internal]));
 
 const SECTION_TABS = {
-  roadmap: [
-    { id: 'roadmap', label: 'Уроки' },
-    { id: 'reading', label: 'Чтение' },
-    { id: 'dialogue', label: 'Диалоги' },
-  ],
   review: [
     { id: 'review', label: 'Карточки' },
     { id: 'pronounce', label: 'Произношение' },
     { id: 'listening', label: 'Аудирование' },
     { id: 'writing', label: 'Письмо' },
-  ],
-  progress: [
-    { id: 'progress', label: 'Разбор' },
-    { id: 'level-check', label: 'Проверка уровня' },
   ],
 };
 
@@ -133,9 +123,8 @@ export function primarySection(routeName) {
  */
 export function programForRoute(routeName, fallback = 'foundation') {
   if (appForRoute(routeName) !== 'english') return fallback;
-  return ['exam', 'exam-skills', 'exam-mocks', 'exam-errors', 'exam-readiness'].includes(primarySection(routeName))
-    ? 'exam'
-    : 'foundation';
+  // Экзамен теперь финальный блок курса, отдельной программы нет
+  return 'foundation';
 }
 
 /** Быстрые переходы между связанными способами учиться или повторять. */

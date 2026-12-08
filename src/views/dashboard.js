@@ -7,6 +7,7 @@ import { insights, vocabSummary } from '../core/analytics.js';
 import { dailyPlan } from '../core/daily-plan.js';
 import { extensionSection } from '../core/extensions.js';
 import { esc, progressBar, plural } from '../core/ui.js';
+import { renderProgressDetails } from './progress.js';
 // new URL вместо import: так картинку понимает и Vite при сборке, и Node в тестах
 const ollieAvatar = new URL('../assets/ollie-avatar.svg', import.meta.url).href;
 
@@ -111,6 +112,12 @@ export function renderDashboard() {
         const passed = !!state.milestones?.[lvl.id]?.passed;
         return `<div class="dashboard-level${passed ? ' dashboard-level--done' : completed ? ' dashboard-level--active' : ''}"><span>${esc(lvl.code)}</span><small>${completed}/${total}</small></div>`;
       }).join('')}</div>
-      ${topInsight && topInsight.level !== 'ok' ? `<div class="dashboard-insight mt-6"><div><strong>${esc(topInsight.title)}</strong><p>${esc(topInsight.text)}</p></div><button class="btn btn-ghost" data-nav="progress">Разобрать</button></div>` : ''}
+      ${topInsight && topInsight.level !== 'ok' ? `<div class="dashboard-insight mt-6"><div><strong>${esc(topInsight.title)}</strong><p>${esc(topInsight.text)}</p></div><button class="btn btn-ghost" data-scroll-to="progress-review">Разобрать</button></div>` : ''}
+    </section>
+
+    <section id="progress-review" class="dashboard-review mt-6" aria-label="Разбор прогресса">
+      <h2>Разбор</h2>
+      <p class="subtitle">Не сколько сделано, а что держится в памяти и куда двигаться дальше.</p>
+      ${renderProgressDetails(state)}
     </section>`;
 }

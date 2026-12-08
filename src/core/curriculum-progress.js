@@ -1,5 +1,11 @@
 import { CURRICULUM, allLessons, findLesson } from '../data/curriculum.js';
 import { isLessonMastered, lessonScore, lessonStage } from './lesson-progress.js';
+import { isPracticeDone } from './lesson-practice.js';
+
+/** Урок закрыт полностью: освоен и практика по нему сдана. */
+export function isLessonClosed(state, lessonId) {
+  return isLessonMastered(state.lessons?.[lessonId]) && isPracticeDone(state, lessonId);
+}
 
 export const MILESTONE_PASS_PERCENT = 80;
 
@@ -44,26 +50,38 @@ export function isLessonUnlocked(state, lessonId) {
   if (state.milestones?.[level.id]?.passed) return true;
   const lessons = lessonsForLevel(level);
   const index = lessons.findIndex((item) => item.id === lessonId);
-  return index === 0 || isLessonMastered(state.lessons?.[lessons[index - 1].id]);
+  return index === 0 || isLessonClosed(state, lessons[index - 1].id);
 }
 
 export function isMilestoneUnlocked(state, levelId) {
   const level = CURRICULUM.find((item) => item.id === levelId);
   return !!level
     && isLevelUnlocked(state, level)
-    && (!!state.milestones?.[levelId]?.passed || levelProgress(state, level).complete);
+    && (!!state.milestones?.[levelId]?.passed
+      || (levelProgress(state, level).complete && isPracticeDone(state, lessonsForLevel(level).at(-1).id)));
 }
 
 export function nextCurriculumStep(state) {
   for (const level of CURRICULUM) {
     if (!isLevelUnlocked(state, level)) continue;
     if (state.milestones?.[level.id]?.passed) continue;
-    const lesson = lessonsForLevel(level).find((item) => !isLessonMastered(state.lessons?.[item.id]));
+    const lessons = lessonsForLevel(level);
+    const index = lessons.findIndex((item) => !isLessonMastered(state.lessons?.[item.id]));
+    // Перед новым уроком — практика по предыдущему, если она не сдана
+    const before = index === -1 ? lessons.at(-1) : lessons[index - 1];
+    const lesson = index === -1 ? null : lessons[index];
+    if (before && isLessonMastered(state.lessons?.[before.id]) && !isPracticeDone(state, before.id)
+      && !(lesson && state.lessons?.[lesson.id])) {
+      return { type: 'practice', level, lesson: findLesson(before.id), route: `practice:${before.id}` };
+    }
     if (lesson) return { type: 'lesson', level, lesson: findLesson(lesson.id), route: `lesson:${lesson.id}` };
     if (!state.milestones?.[level.id]?.passed) {
       return { type: 'milestone', level, route: `milestone:${level.id}` };
     }
   }
+  // Все проверки сданы — финальный блок курса: экзамен B2
+  const last = CURRICULUM[CURRICULUM.length - 1];
+  if (last && state.milestones?.[last.id]?.passed) return { type: 'exam', level: last, route: 'exam' };
   return null;
 }
 

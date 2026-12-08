@@ -48,10 +48,9 @@ function renderSectionTabs(routeName) {
   </nav>`;
 }
 
-/** Меню «Учительской»: экраны выбранной программы и переключатель программ. */
+/** Меню «Учительской». Экзамен — финальный блок курса, не отдельная программа. */
 export function renderEnglishNav({ routeName, activeProgram, due = 0 }) {
   const activeSection = primarySection(routeName);
-  const exam = activeProgram === 'exam';
   // Вкладки с компьютера подписывает локальный сервер — экранируем, как в главном меню
   const tabs = navigationForProgram(activeProgram).map((item) => {
     const active = item.id === activeSection;
@@ -62,10 +61,6 @@ export function renderEnglishNav({ routeName, activeProgram, due = 0 }) {
 
   return `<nav class="subnav" aria-label="Учительская">
       <div class="subnav__tabs">${tabs}</div>
-      <div class="program-switcher" role="group" aria-label="Программа обучения">
-        <button class="${exam ? '' : 'active'}" data-program="foundation" aria-pressed="${!exam}">База</button>
-        <button class="${exam ? 'active' : ''}" data-program="exam" aria-pressed="${exam}">Экзамен B2</button>
-      </div>
     </nav>
     ${renderSectionTabs(routeName)}`;
 }

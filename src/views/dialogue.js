@@ -50,7 +50,9 @@ const OFFLINE_DIALOGUES = {
   ],
 };
 
-export function startDialogue() {
+/** С id — сразу этот сценарий (шаг из курса), без id — выбор сценария. */
+export function startDialogue(id = null) {
+  if (id && s?.scenario?.id !== id && chooseScenario(id)) return;
   s = s?.scenario ? s : { scenario: null, messages: [], loading: false, error: null, typed: '', hint: false };
 }
 

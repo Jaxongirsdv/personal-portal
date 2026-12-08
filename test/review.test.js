@@ -22,13 +22,16 @@ globalThis.localStorage = {
 };
 
 const { resetState, update, loadState, today } = await import('../src/core/storage.js');
-const { allLessons, unlockedVocabIds } = await import('../src/data/curriculum.js');
+const { ALL_LEVELS, allLessons: activeLessons, unlockedVocabIds } = await import('../src/data/curriculum.js');
+// Карточки проверяем на всех уровнях, включая скрытый A0
+const allLessons = () => activeLessons(ALL_LEVELS);
 const { allGrammarItems, unlockedGrammarIds } = await import('../src/data/grammar.js');
 const { getWord } = await import('../src/data/vocab.js');
 const { cardId, getCard, grammarCardId, GRADE, DIRECTION } = await import('../src/core/srs.js');
 const Review = await import('../src/views/review.js');
 
-const LESSON = allLessons().find((l) => l.vocab.length >= 5);
+// Урок помещается в одну порцию новых слов (MAX_NEW_PER_SESSION = 16)
+const LESSON = allLessons().find((l) => l.vocab.length >= 5 && l.vocab.length <= 16);
 const FUTURE = '2099-01-01';
 const NONSENSE = 'zzzz qqqq';
 
@@ -376,7 +379,7 @@ test('придержанные слова предлагаются одной к
 });
 
 test('когда придерживать нечего, лишней кнопки не появляется', () => {
-  budgetSession({ goal: 40 }); // бюджета хватает на все слова урока
+  budgetSession({ goal: 200 }); // бюджета хватает на все слова урока
   clearQueue();
 
   const html = Review.renderReview();

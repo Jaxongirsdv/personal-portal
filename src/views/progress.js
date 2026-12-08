@@ -272,16 +272,10 @@ function renderAchievements(state) {
 
 export function renderProgress() {
   const state = loadState();
-  const v = vocabSummary(state);
   const next = nextCurriculumStep(state);
   const current = next ? curriculumLevelProgress(state, next.level) : null;
   const currentPercent = current?.total ? Math.round((current.done / current.total) * 100) : 100;
 
-  const tabContent = {
-    recommendations: `${renderInsights(state)}${renderDebt(state)}${renderWeak(state)}`,
-    skills: `${v.learning && !v.mastered ? `<div class="progress-explainer"><strong>Почему «выучено» пока 0?</strong><span>Слово станет выученным, когда ты уверенно вспомнишь обе стороны и интервалы повторения достигнут 21 дня. ${v.learning} слов уже движутся к этой цели.</span><button class="btn btn-ghost" data-nav="review">Продолжить повторение</button></div>` : ''}${renderSides(state)}${renderGrammar(state)}${renderMistakes(state)}`,
-    history: `${renderActivity(state)}${renderTeacherLessons(state)}${renderAchievements(state)}${renderLevels(state)}`,
-  };
 
   return `
     <div class="row-between">
@@ -301,6 +295,19 @@ export function renderProgress() {
       <button class="btn btn-primary" data-nav="${esc(next.route)}">Продолжить</button>
     </section>` : ''}
 
+    ${renderProgressDetails(state)}
+  `;
+}
+
+/** Разбор прогресса — часть страницы «Сегодня»: цифры, рекомендации, навыки, история. */
+export function renderProgressDetails(state = loadState()) {
+  const v = vocabSummary(state);
+  const tabContent = {
+    recommendations: `${renderInsights(state)}${renderDebt(state)}${renderWeak(state)}`,
+    skills: `${v.learning && !v.mastered ? `<div class="progress-explainer"><strong>Почему «выучено» пока 0?</strong><span>Слово станет выученным, когда ты уверенно вспомнишь обе стороны и интервалы повторения достигнут 21 дня. ${v.learning} слов уже движутся к этой цели.</span><button class="btn btn-ghost" data-nav="review">Продолжить повторение</button></div>` : ''}${renderSides(state)}${renderGrammar(state)}${renderMistakes(state)}`,
+    history: `${renderActivity(state)}${renderTeacherLessons(state)}${renderAchievements(state)}${renderLevels(state)}`,
+  };
+  return `
     <div class="grid grid-4 mt-6">
       <div class="stat"><div class="stat-value">${state.streak}🔥</div><div class="stat-label">дней подряд</div></div>
       <div class="stat"><div class="stat-value">${Object.keys(state.lessons || {}).length}</div><div class="stat-label">уроков пройдено</div></div>

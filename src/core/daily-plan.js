@@ -52,12 +52,16 @@ export function dailyPlan(state) {
     plan.push({
       kind: 'advance',
       label: 'Продвинуться дальше',
-      title: next.type === 'milestone' ? `Проверка уровня ${next.level.code}` : next.lesson.title,
-      text: next.type === 'milestone'
+      title: next.type === 'practice' ? `Практика: ${next.lesson.title}` : next.type === 'exam' ? 'Экзамен' : next.type === 'milestone' ? `Проверка уровня ${next.level.code}` : next.lesson.title,
+      text: next.type === 'practice'
+        ? 'Карточки, произношение, аудирование и письмо по уроку. Без неё следующий урок закрыт.'
+        : next.type === 'exam'
+        ? 'Финальный блок курса: навыки, пробники и отчёт готовности.'
+        : next.type === 'milestone'
         ? 'Итоговая проверка откроет следующий уровень.'
         : `${next.lesson.unitTitle} · ${next.lesson.duration} минут.`,
       route: next.route,
-      action: next.type === 'milestone' ? 'Пройти проверку' : 'Начать урок',
+      action: next.type === 'practice' ? 'Начать практику' : next.type === 'exam' ? 'Открыть экзамен' : next.type === 'milestone' ? 'Пройти проверку' : 'Начать урок',
     });
   }
 

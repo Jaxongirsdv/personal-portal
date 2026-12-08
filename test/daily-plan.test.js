@@ -27,9 +27,11 @@ test('слабый урок появляется раньше нового ма�
   resetState();
   update((state) => { state.lessons = { [lesson.id]: { score: 45 } }; });
   const plan = dailyPlan(loadState());
-  assert.equal(plan[0].kind, 'repair');
-  assert.equal(plan[0].route, `lesson:${lesson.id}`);
-  assert.equal(plan[1].kind, 'advance');
+  const kinds = plan.map((item) => item.kind);
+  const repair = kinds.indexOf('repair');
+  assert.ok(repair >= 0, 'слабый урок в плане');
+  assert.equal(plan[repair].route, `lesson:${lesson.id}`);
+  assert.ok(kinds.indexOf('advance') === -1 || kinds.indexOf('advance') > repair, 'раньше нового материала');
 });
 
 test('план не разрастается больше трёх шагов', () => {

@@ -48,6 +48,7 @@ import * as B2Writing from './views/b2-writing.js';
 import * as B2FullMock from './views/b2-full-mock.js';
 import * as Milestone from './views/milestone.js';
 import * as LevelCheck from './views/level-check.js';
+import * as LessonPractice from './views/lesson-practice.js';
 import { setProgressTab } from './views/progress.js';
 import { toggleMockPart, startB2Mock, exitB2Mock, startMockPart, answerMock, nextMockQuestion, finishMockPractice, startMockSpeakingTimer, syncMockText, mockWritingStatus, toggleMockCriterion, finalizeMockAttempt, startNewMockAttempt } from './views/b2-mock.js';
 import { isLessonUnlocked } from './core/curriculum-progress.js';
@@ -117,14 +118,16 @@ function applyRoute(target) {
   if (name !== 'b2-mock') exitB2Mock();
   if (name !== 'milestone') Milestone.exitMilestone();
   if (name !== 'level-check') LevelCheck.exitLevelCheck();
+  if (name !== 'practice') LessonPractice.exitPractice();
 
   if (name === 'lesson' && param) Lesson.startLesson(param);
+  if (name === 'practice' && param) LessonPractice.startPractice(param);
   if (name === 'review') Review.openReview();
   if (name === 'pronounce') Pronounce.startPronounce();
   if (name === 'listening') Listening.startListening();
   if (name === 'writing') Writing.startWriting();
-  if (name === 'dialogue') Dialogue.startDialogue();
-  if (name === 'reading') Reading.startReading();
+  if (name === 'dialogue') Dialogue.startDialogue(param);
+  if (name === 'reading') Reading.startReading(param);
   if (name === 'b2-reading') B2Objective.startB2Objective('Reading');
   if (name === 'b2-listening') B2Objective.startB2Objective('Listening');
   if (name === 'b2-writing') B2Writing.startB2Writing();
@@ -132,7 +135,10 @@ function applyRoute(target) {
   if (name === 'b2-speaking') B2Speaking.startB2Speaking();
   if (name === 'b2-mock') startB2Mock();
   if (name === 'milestone' && param) Milestone.startMilestone(param);
-  if (name === 'level-check') LevelCheck.openLevelCheck();
+  if (name === 'level-check') {
+    LevelCheck.openLevelCheck();
+    if (param) LevelCheck.selectLevelCheck(param);
+  }
 
   route = { name, param };
   render();
@@ -284,6 +290,40 @@ app.addEventListener('click', (e) => {
   }
 
   // Урок
+  const lpPick = target('[data-lp-pick]');
+  if (lpPick) {
+    if (LessonPractice.pick(lpPick.dataset.lpPick)) render();
+    return;
+  }
+  if (target('[data-lp-play]')) {
+    LessonPractice.play();
+    return;
+  }
+  if (target('[data-lp-say]')) {
+    LessonPractice.say(render);
+    return;
+  }
+  const lpSelf = target('[data-lp-self]');
+  if (lpSelf) {
+    if (LessonPractice.selfCheck(lpSelf.dataset.lpSelf === '1')) render();
+    return;
+  }
+  if (target('[data-lp-check]')) {
+    if (LessonPractice.checkTyped(document.getElementById('lp-input')?.value)) render();
+    return;
+  }
+  if (target('[data-lp-next]')) {
+    if (LessonPractice.next()) {
+      render();
+      window.scrollTo(0, 0);
+    }
+    return;
+  }
+  if (target('[data-lp-retry]')) {
+    if (LessonPractice.retry()) render();
+    return;
+  }
+
   const la = target('[data-lesson-action]');
   if (la) {
     // Значение поля читает главный модуль: сам урок с DOM не работает,
@@ -711,6 +751,11 @@ app.addEventListener('click', (e) => {
   if (vocabPage) {
     if (setVocabPage(vocabPage.dataset.vocabPage)) render();
     window.scrollTo(0, 0);
+    return;
+  }
+  const scrollTo = target('[data-scroll-to]');
+  if (scrollTo) {
+    document.getElementById(scrollTo.dataset.scrollTo)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
   const progressTab = target('[data-progress-tab]');

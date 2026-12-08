@@ -9,7 +9,12 @@
  * level   — уровень CEFR
  */
 
-export const VOCAB = [
+import { A1_EXTRA_VOCAB } from './vocab-a1.js';
+import { A2_EXTRA_VOCAB } from './vocab-a2.js';
+import { B1_EXTRA_VOCAB } from './vocab-b1.js';
+import { B2_EXTRA_VOCAB } from './vocab-b2.js';
+
+const BASE_VOCAB = [
   /* ---------- A0: приветствия и вежливость ---------- */
   { id: 'hello', en: 'hello', ru: 'привет, здравствуйте', ipa: '/həˈloʊ/', rus: 'хэлоу', topic: 'greetings', level: 'A0', example: 'Hello! Nice to meet you.', exampleRu: 'Здравствуйте! Приятно познакомиться.' },
   { id: 'hi', en: 'hi', ru: 'привет (неформально)', ipa: '/haɪ/', rus: 'хай', topic: 'greetings', level: 'A0', example: 'Hi, how are you?', exampleRu: 'Привет, как дела?' },
@@ -515,6 +520,8 @@ export const VOCAB = [
 ];
 
 /** Быстрый доступ по id. */
+export const VOCAB = [...BASE_VOCAB, ...A1_EXTRA_VOCAB, ...A2_EXTRA_VOCAB, ...B1_EXTRA_VOCAB, ...B2_EXTRA_VOCAB];
+
 export const VOCAB_BY_ID = Object.fromEntries(VOCAB.map((w) => [w.id, w]));
 
 export function getWord(id) {
