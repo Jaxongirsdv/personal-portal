@@ -166,10 +166,10 @@ function syncBadge() {
   return '<span class="faint">↕ автосинхронизация</span>';
 }
 
-/** Низ боковой панели: ритм занятий и состояние синхронизации. */
-function sidebarFooter() {
+/** Счётчики в верхней панели: ритм занятий и состояние синхронизации. */
+function topbarStats() {
   const state = loadState();
-  return `🔥 ${state.streak} дн. подряд<br />⭐ ${state.xp} XP${autoSyncEnabled() ? `<br />${syncBadge()}` : ''}`;
+  return `<span title="Дней подряд">🔥 ${state.streak}</span><span title="Очки опыта">⭐ ${state.xp} XP</span>${autoSyncEnabled() ? `<span class="topbar-stats__sync">${syncBadge()}</span>` : ''}`;
 }
 
 function render() {
@@ -193,11 +193,13 @@ function render() {
 
   app.innerHTML = `
     <div class="app">
-      <aside class="sidebar">
-        <div class="logo">Личный <span>портал</span></div>
-        ${renderMainMenu({ activeApp, activeProgram, due })}
-        <div class="sidebar-footer">${sidebarFooter()}</div>
-      </aside>
+      <header class="topbar">
+        <div class="topbar__inner">
+          <div class="logo">Личный <span>портал</span></div>
+          ${renderMainMenu({ activeApp, activeProgram, due })}
+          <div class="topbar-stats">${topbarStats()}</div>
+        </div>
+      </header>
       <main class="main">
         ${pageTop ? `<div class="page-top">${pageTop}</div>` : ''}
         ${renderRoute(route)}
@@ -870,15 +872,15 @@ function start() {
       render();
       return;
     }
-    const footer = document.querySelector('.sidebar-footer');
-    if (footer) footer.innerHTML = sidebarFooter();
+    const footer = document.querySelector('.topbar-stats');
+    if (footer) footer.innerHTML = topbarStats();
   });
 
-  // Очки и серия внизу панели — сразу после сохранения прогресса: Учительская
+  // Очки и серия в верхней панели — сразу после сохранения прогресса: Учительская
   // засчитывает занятия без перерисовки страницы, и счётчик не должен отставать
   onSave(() => {
-    const footer = document.querySelector('.sidebar-footer');
-    if (footer) footer.innerHTML = sidebarFooter();
+    const footer = document.querySelector('.topbar-stats');
+    if (footer) footer.innerHTML = topbarStats();
   });
 }
 

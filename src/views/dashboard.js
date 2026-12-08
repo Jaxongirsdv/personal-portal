@@ -24,6 +24,7 @@ export function renderDashboard() {
   const goalPct = Math.min(100, (doneToday / goal) * 100);
   const [topInsight] = insights(state);
   const plan = dailyPlan(state);
+  const [first, ...rest] = plan;
   const classroomLink = extensionSection('classroom') ? '<button class="btn" data-nav="classroom">Продолжить с учителями</button>' : '';
 
   if (state.onboardingDone !== true) {
@@ -51,23 +52,27 @@ export function renderDashboard() {
   }
 
   return `
-    <header class="dashboard-welcome">
-      <div>
-        <div class="dashboard-kicker">ТВОЙ УЧЕБНЫЙ ДЕНЬ</div>
-        <h1>Продолжаем движение</h1>
-        <p class="subtitle">Один главный шаг, немного повторения и стабильный ритм.</p>
+    <section class="next-step" aria-label="Следующий шаг">
+      <div class="next-step__body">
+        <div class="dashboard-kicker">СЛЕДУЮЩИЙ ШАГ · ${esc(first.label)}</div>
+        <h1>${esc(first.title)}</h1>
+        <p>${esc(first.text)}</p>
+        <button class="btn btn-lg next-step__action" data-nav="${esc(first.route)}">${esc(first.action)} <span aria-hidden="true">→</span></button>
       </div>
-      <div class="dashboard-welcome__side">
-        <div class="dashboard-welcome__mascot"><img src="${ollieAvatar}" alt="Олли, совёнок-наставник" /><span lang="en">Hi!</span></div>
-        <div class="dashboard-streak"><strong>${state.streak}</strong><span>${plural(state.streak, 'день', 'дня', 'дней').replace(/^\d+\s/, '')} подряд</span></div>
+      <div class="next-step__side">
+        <img src="${ollieAvatar}" alt="Олли, совёнок-наставник" />
+        <div class="next-step__meta">
+          <span><strong>${state.streak}</strong> ${plural(state.streak, 'день', 'дня', 'дней').replace(/^\d+\s/, '')} подряд</span>
+          <span><strong>${doneToday}/${goal}</strong> повторений сегодня</span>
+        </div>
       </div>
-    </header>
+    </section>
     ${classroomLink}
 
-    <section class="daily-plan mb-4" aria-label="План на сегодня">
-      <div class="dashboard-section-head"><div><div class="dashboard-kicker">ПЛАН НА СЕГОДНЯ</div><h2>Три понятных шага</h2></div><span>сначала важное</span></div>
-      <div class="daily-plan__list">${plan.map((item, index) => `<article class="daily-plan__item daily-plan__item--${esc(item.kind)}"><span class="daily-plan__number">0${index + 1}</span><div><div class="dashboard-kicker">${esc(item.label)}</div><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p></div><button class="btn${index === 0 ? ' btn-primary' : ''}" data-nav="${esc(item.route)}">${esc(item.action)}</button></article>`).join('')}</div>
-    </section>
+    ${rest.length ? `<section class="daily-plan mb-4" aria-label="Дальше сегодня">
+      <div class="dashboard-section-head"><div><div class="dashboard-kicker">ДАЛЬШЕ СЕГОДНЯ</div><h2>Ещё ${rest.length === 1 ? 'один шаг' : 'два шага'}</h2></div></div>
+      <div class="daily-plan__list">${rest.map((item, index) => `<article class="daily-plan__item daily-plan__item--${esc(item.kind)}"><span class="daily-plan__number">0${index + 2}</span><div><div class="dashboard-kicker">${esc(item.label)}</div><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p></div><button class="btn" data-nav="${esc(item.route)}">${esc(item.action)}</button></article>`).join('')}</div>
+    </section>` : ''}
 
     <div class="dashboard-section-head"><div><div class="dashboard-kicker">СЕГОДНЯ</div><h2>Закрепить результат</h2></div><span>${doneToday} из ${goal} повторений</span></div>
     <div class="dashboard-today-grid mb-4">

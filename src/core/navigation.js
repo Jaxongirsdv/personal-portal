@@ -2,7 +2,7 @@ import { PORTAL_ROUTES, appForRoute } from './apps.js';
 import { extensionAlias, extensionSection, extensionSections } from './extensions.js';
 
 export const NAV = [
-  { id: 'dashboard', icon: '🏠', label: 'Обзор' },
+  { id: 'dashboard', icon: '☀️', label: 'Сегодня' },
   { id: 'roadmap', icon: '🗺️', label: 'Курс' },
   { id: 'review', icon: '🔁', label: 'Практика' },
   { id: 'vocab', icon: '📖', label: 'Словарь' },
@@ -10,7 +10,7 @@ export const NAV = [
 ];
 
 export const EXAM_NAV = [
-  { id: 'exam', icon: '◎', label: 'Обзор' },
+  { id: 'exam', icon: '◎', label: 'Сегодня' },
   { id: 'exam-skills', icon: '◇', label: 'Навыки' },
   { id: 'exam-mocks', icon: '◷', label: 'Пробники' },
   { id: 'exam-errors', icon: '!', label: 'Ошибки' },
