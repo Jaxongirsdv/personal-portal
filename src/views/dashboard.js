@@ -3,7 +3,7 @@ import { allVocabIds } from '../data/vocab.js';
 import { dueCardIds, stats } from '../core/srs.js';
 import { CURRICULUM, allLessons } from '../data/curriculum.js';
 import { nextCurriculumStep } from '../core/curriculum-progress.js';
-import { insights } from '../core/analytics.js';
+import { insights, vocabSummary } from '../core/analytics.js';
 import { dailyPlan } from '../core/daily-plan.js';
 import { extensionSection } from '../core/extensions.js';
 import { esc, progressBar, plural } from '../core/ui.js';
@@ -24,6 +24,7 @@ export function renderDashboard() {
   const goalPct = Math.min(100, (doneToday / goal) * 100);
   const [topInsight] = insights(state);
   const plan = dailyPlan(state);
+  const words = vocabSummary(state);
   const [first, ...rest] = plan;
   const classroomLink = extensionSection('classroom') ? '<button class="btn" data-nav="classroom">Продолжить с учителями</button>' : '';
 
@@ -74,29 +75,31 @@ export function renderDashboard() {
       <div class="daily-plan__list">${rest.map((item, index) => `<article class="daily-plan__item daily-plan__item--${esc(item.kind)}"><span class="daily-plan__number">0${index + 2}</span><div><div class="dashboard-kicker">${esc(item.label)}</div><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p></div><button class="btn" data-nav="${esc(item.route)}">${esc(item.action)}</button></article>`).join('')}</div>
     </section>` : ''}
 
-    <div class="dashboard-section-head"><div><div class="dashboard-kicker">СЕГОДНЯ</div><h2>Закрепить результат</h2></div><span>${doneToday} из ${goal} повторений</span></div>
-    <div class="dashboard-today-grid mb-4">
-      <section class="card dashboard-review-card${due ? ' dashboard-review-card--due' : ''}">
-        <div class="dashboard-card-icon">${due || '✓'}</div>
-        <div><h3>${due ? `К повторению ${plural(due, 'слово', 'слова', 'слов')}` : 'Повторения выполнены'}</h3><p class="faint">${mistakes ? `${mistakes} сложных карточек требуют особого внимания.` : 'Очередь чистая — можно двигаться дальше.'}</p></div>
-        <div class="dashboard-card-actions">
-          <button class="btn${due ? ' btn-primary' : ''}" data-nav="${due ? 'review' : 'review-quick'}">${due ? 'Повторять' : '5 минут практики'}</button>
-          ${mistakes ? '<button class="btn btn-ghost" data-nav="review-mistakes">Только ошибки</button>' : ''}
-        </div>
-      </section>
-      <section class="card dashboard-goal">
-        <div class="row-between"><div><div class="dashboard-kicker">ДНЕВНАЯ ЦЕЛЬ</div><h3>${doneToday >= goal ? 'Цель выполнена' : `Осталось ${Math.max(0, goal - doneToday)}`}</h3></div><strong>${Math.round(goalPct)}%</strong></div>
-        ${progressBar(goalPct, doneToday >= goal)}
-        <p class="faint">${doneToday >= goal ? 'Отличный ритм. Завтра продолжим.' : 'Короткие сессии тоже считаются.'}</p>
-      </section>
-    </div>
+    <section class="goal-strip${doneToday >= goal ? ' goal-strip--done' : ''}" aria-label="Дневная цель">
+      <div class="goal-strip__text"><strong>${doneToday >= goal ? 'Дневная цель выполнена' : `Дневная цель: ${doneToday} из ${goal} повторений`}</strong><span>${doneToday >= goal ? 'Отличный ритм. Завтра продолжим.' : 'Короткие сессии тоже считаются.'}</span></div>
+      <div class="goal-strip__bar">${progressBar(goalPct, doneToday >= goal)}</div>
+      <strong class="goal-strip__pct">${Math.round(goalPct)}%</strong>
+    </section>
 
-    <div class="dashboard-section-head"><div><div class="dashboard-kicker">ОБЩАЯ КАРТИНА</div><h2>Твой прогресс</h2></div><button class="btn btn-ghost" data-nav="progress">Подробнее</button></div>
-    <div class="grid grid-4 dashboard-stats mb-4">
-      <div class="stat"><div class="stat-value">${state.xp}</div><div class="stat-label">XP</div></div>
-      <div class="stat"><div class="stat-value">${done}<small>/${lessons.length}</small></div><div class="stat-label">уроков</div></div>
-      <div class="stat"><div class="stat-value">${s.mastered}</div><div class="stat-label">слов выучено</div></div>
-      <div class="stat"><div class="stat-value">${s.learning}</div><div class="stat-label">слов в работе</div></div>
+    <div class="skill-cards mb-4">
+      <button class="skill-card" data-nav="roadmap">
+        <span class="skill-card__label">Курс</span>
+        <strong>${done}<small> из ${lessons.length} уроков</small></strong>
+        <span class="skill-card__hint">${next?.level ? `Сейчас: ${esc(next.level.code)} · ${esc(next.level.title)}` : 'Курс пройден'}</span>
+        ${progressBar((done / Math.max(1, lessons.length)) * 100)}
+      </button>
+      <button class="skill-card" data-nav="vocab">
+        <span class="skill-card__label">Слова</span>
+        <strong>${words.mastered}<small> выучено</small></strong>
+        <span class="skill-card__hint">${words.learning} изучаешь · ${words.unlocked} открыто уроками</span>
+        ${progressBar((words.mastered / Math.max(1, words.unlocked)) * 100)}
+      </button>
+      <button class="skill-card${due ? ' skill-card--due' : ''}" data-nav="${due ? 'review' : 'review-quick'}">
+        <span class="skill-card__label">Повторение</span>
+        <strong>${due}<small> ${plural(due, 'карточка', 'карточки', 'карточек').replace(/^\d+\s/, '')} ждут</small></strong>
+        <span class="skill-card__hint">${mistakes ? `${mistakes} сложных — повтори отдельно` : due ? 'Начни с них — так пройденное не забудется' : 'Очередь чистая'}</span>
+        ${progressBar(due ? 0 : 100, !due)}
+      </button>
     </div>
 
     <section class="card dashboard-course">

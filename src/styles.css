@@ -479,12 +479,28 @@ p { margin: 0 0 12px; }
 .next-step { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:28px; margin-bottom:24px; padding:28px 32px; border-radius:var(--radius); background:linear-gradient(125deg, #123735 0%, #1d4d47 100%); color:#fff9ee; box-shadow:0 14px 34px #12373530; }
 .next-step h1 { margin:6px 0 8px; color:#fff9ee; font-size:30px; line-height:1.15; }
 .next-step p { margin:0 0 20px; max-width:56ch; color:#c9dad2; }
-.next-step__action { background:#f2a184; border-color:#f2a184; color:#123735; }
-.next-step__action:hover { background:#ffc0a7; border-color:#ffc0a7; }
+.btn.next-step__action { background:#f2a184; border-color:#f2a184; color:#123735; }
+.btn.next-step__action:hover { background:#ffc0a7; border-color:#ffc0a7; }
 .next-step__side { display:flex; flex-direction:column; align-items:center; gap:14px; }
 .next-step__side img { width:88px; height:88px; border:2px solid #ffffff30; border-radius:50%; }
 .next-step__meta { display:grid; gap:4px; color:#c9dad2; font-size:12px; text-align:center; }
 .next-step__meta strong { color:#fff9ee; font-size:14px; }
+/* Главная: полоса дневной цели и три карточки навыков */
+.goal-strip { display:grid; grid-template-columns:auto minmax(120px,1fr) auto; align-items:center; gap:18px; margin-bottom:16px; padding:14px 20px; border:1px solid var(--border); border-radius:var(--radius); background:var(--bg-elev); }
+.goal-strip__text strong, .goal-strip__text span { display:block; }
+.goal-strip__text span { color:var(--text-faint); font-size:12px; }
+.goal-strip__bar .progress { margin:0; }
+.goal-strip__pct { color:var(--accent); }
+.goal-strip--done .goal-strip__pct { color:var(--green); }
+.skill-cards { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; }
+.skill-card { display:grid; gap:6px; padding:18px; border:1px solid var(--border); border-radius:var(--radius); background:var(--bg-elev); color:var(--text); text-align:left; transition:border-color .12s, transform .12s; }
+.skill-card:hover { border-color:var(--accent); transform:translateY(-2px); }
+.skill-card__label { color:var(--text-faint); font-size:11px; font-weight:750; letter-spacing:.1em; text-transform:uppercase; }
+.skill-card strong { font-size:26px; line-height:1.1; }
+.skill-card strong small { color:var(--text-dim); font-size:13px; font-weight:600; }
+.skill-card__hint { color:var(--text-dim); font-size:12px; }
+.skill-card .progress { margin-top:4px; }
+.skill-card--due { border-color:#d79b5070; background:linear-gradient(110deg, var(--bg-elev), var(--amber-soft)); }
 .daily-plan__list { display: grid; gap: 10px; }
 .daily-plan__item { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 15px; padding: 17px 19px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-elev); }
 .daily-plan__item--review { border-color: #d79b5070; background: linear-gradient(110deg, var(--bg-elev), var(--amber-soft)); }
@@ -1334,6 +1350,9 @@ table.theory tr:last-child td { border-bottom: none; }
   .dashboard-next__action { width: 100%; }
   .dashboard-today-grid, .dashboard-b2-grid { grid-template-columns: 1fr; }
   .next-step { grid-template-columns: 1fr; padding: 22px; }
+  .skill-cards { grid-template-columns: 1fr; }
+  .goal-strip { grid-template-columns: minmax(0,1fr) auto; }
+  .goal-strip__bar { grid-column: 1 / -1; grid-row: 2; }
   .next-step__side { flex-direction: row; justify-content: flex-start; }
   .next-step__side img { width: 56px; height: 56px; }
   .next-step__meta { text-align: left; }
