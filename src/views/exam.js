@@ -49,7 +49,7 @@ function diagnosticCard({ done, report }) {
 
 function fullMockCard(readiness) {
   const completed = Object.values(readiness.skills).reduce((sum, item) => sum + item.completed, 0);
-  return `<section class="exam-full-mock card"><div><div class="dashboard-kicker">ПОЛНАЯ РЕПЕТИЦИЯ</div><h2>Письменный блок и Speaking</h2><p class="faint">Reading, Listening и Writing идут под лимитом 2:45. Speaking записывается отдельно.</p></div><div class="exam-diagnostic__progress"><strong>${readiness.ready ? `${readiness.overall}%` : `${completed}/14`}</strong>${progressBar(readiness.ready ? readiness.overall : (completed / 14) * 100, readiness.ready)}</div><button class="btn btn-primary" data-nav="b2-full-mock">Открыть пробник</button></section>`;
+  return `<section class="exam-full-mock card"><div><div class="dashboard-kicker">ПОЛНАЯ РЕПЕТИЦИЯ</div><h2>Письменный блок и Speaking</h2><p class="faint">Reading, Listening и Writing идут под лимитом 2:45. Speaking записывается отдельно.</p></div><div class="exam-diagnostic__progress"><strong>${readiness.ready ? `${readiness.overall}%` : `${completed}/14`}</strong>${progressBar(readiness.ready ? readiness.overall : (completed / 14) * 100, readiness.ready)}</div><button class="btn" data-nav="b2-full-mock">Открыть пробник</button></section>`;
 }
 
 function skillCard(state, completed, scores, skill) {
@@ -74,7 +74,7 @@ export function renderExam() {
   const next = readiness.focus;
   return `${hero(sprint, examDate, 'Сегодня в подготовке B2', 'Только экзаменационный формат, время и четыре навыка. Уроки базы сюда не смешиваются.')}
     <section class="exam-today exam-today--adaptive"><div class="exam-today__date">СЕГОДНЯ · ${esc(dailyFocus.skill)}</div><div><span>${dailyFocus.kind === 'repair' ? 'СНАЧАЛА ИСПРАВЬ ПРОБЕЛ' : dailyFocus.kind === 'coverage' ? 'ЗАКРОЙ ФОРМАТ' : 'УКРЕПИ РЕЗУЛЬТАТ'}</span><h2>${esc(dailyFocus.title)}</h2><p>${esc(dailyFocus.text)}</p></div><button class="btn btn-primary" data-nav="${esc(dailyFocus.route)}">${esc(dailyFocus.action)}</button></section>
-    <section class="exam-focus card"><div><div class="dashboard-kicker">АДАПТИВНЫЙ СЛЕДУЮЩИЙ ШАГ</div><h2>${readiness.ready ? `Укрепить ${esc(next.skill)}` : `Продолжить ${esc(next.skill)}`}</h2><p class="faint">${readiness.ready ? `Сейчас это самый слабый навык: ${next.score}%.` : `Завершено ${next.completed} из ${next.total} обязательных частей.`}</p></div><button class="btn btn-primary" data-nav="${next.route}">Начать тренировку</button></section>
+    ${next.route === dailyFocus.route ? '' : `<section class="exam-focus card"><div><div class="dashboard-kicker">АДАПТИВНЫЙ СЛЕДУЮЩИЙ ШАГ</div><h2>${readiness.ready ? `Укрепить ${esc(next.skill)}` : `Продолжить ${esc(next.skill)}`}</h2><p class="faint">${readiness.ready ? `Сейчас это самый слабый навык: ${next.score}%.` : `Завершено ${next.completed} из ${next.total} обязательных частей.`}</p></div><button class="btn" data-nav="${next.route}">Начать тренировку</button></section>`}
     <div class="exam-home-links mt-4"><button class="card" data-nav="exam-skills"><span>01</span><strong>Навыки</strong><small>Reading, Listening, Writing, Speaking</small></button><button class="card" data-nav="exam-mocks"><span>02</span><strong>Пробники</strong><small>Диагностика и полная репетиция</small></button><button class="card" data-nav="exam-readiness"><span>03</span><strong>Готовность</strong><small>Результат и слабейший навык</small></button></div>
     ${baseBridge()}`;
 }
