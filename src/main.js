@@ -8,7 +8,8 @@ import { dueCardIds, duePhraseKeys } from './core/srs.js';
 import { initAutoSync, syncStatus, isEnabled as autoSyncEnabled } from './core/autosync.js';
 
 import { setFilter, setQuery, setVocabControl, setVocabPage } from './views/vocab.js';
-import { esc } from './core/ui.js';
+import { esc, plural } from './core/ui.js';
+import { icon } from './core/icons.js';
 import {
   isBuiltInRoute,
   parseRoute,
@@ -22,7 +23,7 @@ import { extensionSection, loadExtensions, registerSection } from './core/extens
 import { registerAiProvider } from './core/ai.js';
 import { englishSummary } from './core/english-summary.js';
 import { APPS, appById, appForRoute, appHome } from './core/apps.js';
-import { renderEnglishNav, renderMainMenu } from './core/shell.js';
+import { renderEnglishTabs, renderMainMenu, renderSectionTabs } from './core/shell.js';
 import {
   handleSettingChange,
   doExport,
@@ -51,6 +52,9 @@ import * as LevelCheck from './views/level-check.js';
 import * as LessonPractice from './views/lesson-practice.js';
 import { setProgressTab } from './views/progress.js';
 import { toggleMockPart, startB2Mock, exitB2Mock, startMockPart, answerMock, nextMockQuestion, finishMockPractice, startMockSpeakingTimer, syncMockText, mockWritingStatus, toggleMockCriterion, finalizeMockAttempt, startNewMockAttempt } from './views/b2-mock.js';
+import { setReviewOpen } from './views/dashboard.js';
+// toggle не всплывает, поэтому ловим на погружении
+document.addEventListener('toggle', (event) => { if (event.target.id === 'progress-review') setReviewOpen(event.target.open); }, true);
 import { isLessonUnlocked } from './core/curriculum-progress.js';
 
 const app = document.getElementById('app');
@@ -160,26 +164,45 @@ function navigate(target) {
 }
 
 /** Короткая строка о состоянии синхронизации — чтобы она не была невидимой. */
+/** Синхронизация — один значок; подробности во всплывающей подсказке. */
 function syncBadge() {
   const { state, at, error } = syncStatus();
-  if (state === 'syncing') return '<span class="faint">↻ синхронизация…</span>';
-  // Текст ошибки приходит из сети и обязан экранироваться: без этого
-  // содержимое чужого ответа попадало бы в атрибут как разметка
-  if (state === 'error') {
-    return `<span style="color:var(--amber)" title="${esc(error || '')}">⚠ не синхронизировано</span>`;
-  }
+  const mark = (cls, sign, text) => `<span class="sync-mark sync-mark--${cls}" title="${esc(text)}" role="img" aria-label="${esc(text)}">${sign}</span>`;
+  if (state === 'syncing') return mark('busy', '↻', 'Синхронизация…');
+  // Текст ошибки приходит из сети и обязан экранироваться
+  if (state === 'error') return mark('error', '⚠', `Не синхронизировано${error ? `: ${error}` : ''}`);
   if (state === 'ok' && at) {
     const mins = Math.round((Date.now() - at) / 60000);
-    return `<span class="faint">✓ ${mins < 1 ? 'только что' : `${mins} мин назад`}</span>`;
+    return mark('ok', '✓', `Синхронизировано ${mins < 1 ? 'только что' : `${mins} мин назад`}`);
   }
-  return '<span class="faint">↕ автосинхронизация</span>';
+  return mark('idle', '↕', 'Автосинхронизация включена');
 }
 
-/** Счётчики в верхней панели: ритм занятий и состояние синхронизации. */
-function topbarStats() {
+/**
+ * Счётчики в шапке: серия дней и карточки к повторению.
+ * XP убраны: очки ничего не говорят о памяти, а очередь повторения — говорит.
+ */
+const dueCount = () => dueCardIds(allVocabIds()).length + duePhraseKeys().length;
+
+function topbarStats(due = dueCount()) {
   const state = loadState();
-  return `<span title="Дней подряд">🔥 ${state.streak}</span><span title="Очки опыта">⭐ ${state.xp} XP</span>${autoSyncEnabled() ? `<span class="topbar-stats__sync">${syncBadge()}</span>` : ''}`;
+  const reviewLabel = due ? `${plural(due, 'карточка', 'карточки', 'карточек')} к повторению` : 'Повторять нечего';
+  return `<span class="topbar-stat" title="Дней подряд" aria-label="Дней подряд: ${state.streak}">🔥 ${state.streak}</span>
+    <button class="topbar-stat topbar-stat--due${due ? '' : ' topbar-stat--empty'}" data-nav="review" title="${reviewLabel}" aria-label="${reviewLabel}">${icon('practice')}<span>${due}</span></button>
+    ${autoSyncEnabled() ? syncBadge() : ''}`;
 }
+
+/**
+ * Прячет шапку при прокрутке вниз и показывает при прокрутке вверх.
+ * Класс ставится всегда, а действует только на телефоне (см. styles.css).
+ */
+let lastScrollY = 0;
+window.addEventListener('scroll', () => {
+  const y = window.scrollY;
+  if (Math.abs(y - lastScrollY) < 8) return;
+  document.documentElement.classList.toggle('header-hidden', y > lastScrollY && y > 80);
+  lastScrollY = y;
+}, { passive: true });
 
 function render() {
   const state = loadState();
@@ -190,11 +213,12 @@ function render() {
     theme === 'dark' ? '#101c1b' : '#f4f0e8',
   );
   const activeApp = appForRoute(route.name);
-  document.title = `${appById(activeApp).label} — Личный портал`;
+  document.title = `${appById(activeApp).label} — Путь к B2`;
   // Значок «Практики»: слова и фразы с занятий, которые пора повторить
-  const due = dueCardIds(allVocabIds()).length + duePhraseKeys().length;
+  const due = dueCount();
   const activeProgram = programForRoute(route.name, state.settings.activeProgram);
-  const pageTop = `${activeApp === 'english' ? renderEnglishNav({ routeName: route.name, activeProgram, due }) : ''}${
+  const english = activeApp === 'english';
+  const pageTop = `${english ? renderSectionTabs(route.name) : ''}${
     hasSaveError() ? `<div class="storage-warning" role="alert">
       <span>⚠ Прогресс английского пока не сохраняется в браузере.</span>
       <button data-nav="settings">Открыть настройки</button>
@@ -204,9 +228,10 @@ function render() {
     <div class="app">
       <header class="topbar">
         <div class="topbar__inner">
-          <div class="logo">Личный <span>портал</span></div>
+          <button class="logo" data-nav="dashboard" aria-label="Путь к B2 — на главную">Путь <span>к B2</span></button>
+          ${english ? renderEnglishTabs({ routeName: route.name, activeProgram }) : ''}
           ${renderMainMenu({ activeApp, activeProgram, due })}
-          <div class="topbar-stats">${topbarStats()}</div>
+          <div class="topbar-stats">${topbarStats(due)}</div>
         </div>
       </header>
       <main class="main">
@@ -755,7 +780,9 @@ app.addEventListener('click', (e) => {
   }
   const scrollTo = target('[data-scroll-to]');
   if (scrollTo) {
-    document.getElementById(scrollTo.dataset.scrollTo)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const el = document.getElementById(scrollTo.dataset.scrollTo);
+    if (el?.tagName === 'DETAILS') { el.open = true; setReviewOpen(true); }
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
   const progressTab = target('[data-progress-tab]');

@@ -11,6 +11,10 @@ import { renderProgressDetails } from './progress.js';
 // new URL вместо import: так картинку понимает и Vite при сборке, и Node в тестах
 const ollieAvatar = new URL('../assets/ollie-avatar.svg', import.meta.url).href;
 
+// Раскрыт ли «Подробный разбор»: страница перерисовывается целиком (например, при смене вкладки разбора), и без этого он бы схлопывался.
+let reviewOpen = false;
+export function setReviewOpen(open) { reviewOpen = !!open; }
+
 export function renderDashboard() {
   const state = loadState();
   const ids = allVocabIds();
@@ -60,27 +64,22 @@ export function renderDashboard() {
         <h1>${esc(first.title)}</h1>
         <p>${esc(first.text)}</p>
         <button class="btn btn-lg next-step__action" data-nav="${esc(first.route)}">${esc(first.action)} <span aria-hidden="true">→</span></button>
+        <div class="next-step__goal${doneToday >= goal ? ' next-step__goal--done' : ''}" aria-label="Дневная цель">
+          <span>${doneToday >= goal ? 'Дневная цель выполнена' : `Цель дня: ${doneToday} из ${goal} повторений`}</span>
+          <span class="next-step__goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(goalPct)}"><span style="width:${goalPct}%"></span></span>
+        </div>
       </div>
       <div class="next-step__side">
         <img src="${ollieAvatar}" alt="Олли, совёнок-наставник" />
-        <div class="next-step__meta">
-          <span><strong>${state.streak}</strong> ${plural(state.streak, 'день', 'дня', 'дней').replace(/^\d+\s/, '')} подряд</span>
-          <span><strong>${doneToday}/${goal}</strong> повторений сегодня</span>
-        </div>
       </div>
     </section>
     ${classroomLink}
 
     ${rest.length ? `<section class="daily-plan mb-4" aria-label="Дальше сегодня">
-      <div class="dashboard-section-head"><div><div class="dashboard-kicker">ДАЛЬШЕ СЕГОДНЯ</div><h2>Ещё ${rest.length === 1 ? 'один шаг' : 'два шага'}</h2></div></div>
-      <div class="daily-plan__list">${rest.map((item, index) => `<article class="daily-plan__item daily-plan__item--${esc(item.kind)}"><span class="daily-plan__number">0${index + 2}</span><div><div class="dashboard-kicker">${esc(item.label)}</div><h3>${esc(item.title)}</h3><p>${esc(item.text)}</p></div><button class="btn" data-nav="${esc(item.route)}">${esc(item.action)}</button></article>`).join('')}</div>
+      <h2 class="dashboard-kicker daily-plan__head">Дальше сегодня</h2>
+      <div class="daily-plan__list">${rest.map((item, index) => `<article class="daily-plan__item daily-plan__item--${esc(item.kind)}"><span class="daily-plan__number">${index + 2}</span><div><h3>${esc(item.title)}</h3><p>${esc(item.label)} · ${esc(item.text)}</p></div><button class="btn" data-nav="${esc(item.route)}">${esc(item.action)}</button></article>`).join('')}</div>
     </section>` : ''}
 
-    <section class="goal-strip${doneToday >= goal ? ' goal-strip--done' : ''}" aria-label="Дневная цель">
-      <div class="goal-strip__text"><strong>${doneToday >= goal ? 'Дневная цель выполнена' : `Дневная цель: ${doneToday} из ${goal} повторений`}</strong><span>${doneToday >= goal ? 'Отличный ритм. Завтра продолжим.' : 'Короткие сессии тоже считаются.'}</span></div>
-      <div class="goal-strip__bar">${progressBar(goalPct, doneToday >= goal)}</div>
-      <strong class="goal-strip__pct">${Math.round(goalPct)}%</strong>
-    </section>
 
     <div class="skill-cards mb-4">
       <button class="skill-card" data-nav="roadmap">
@@ -88,6 +87,12 @@ export function renderDashboard() {
         <strong>${done}<small> из ${lessons.length} уроков</small></strong>
         <span class="skill-card__hint">${next?.level ? `Сейчас: ${esc(next.level.code)} · ${esc(next.level.title)}` : 'Курс пройден'}</span>
         ${progressBar((done / Math.max(1, lessons.length)) * 100)}
+        <span class="dashboard-levels">${CURRICULUM.map((lvl) => {
+          const total = lvl.units.reduce((count, unit) => count + unit.lessons.length, 0);
+          const completed = lvl.units.reduce((count, unit) => count + unit.lessons.filter((lesson) => state.lessons[lesson.id]).length, 0);
+          const passed = !!state.milestones?.[lvl.id]?.passed;
+          return `<span class="dashboard-level${passed ? ' dashboard-level--done' : completed ? ' dashboard-level--active' : ''}" title="${esc(lvl.code)}: ${completed} из ${total} уроков">${esc(lvl.code)} <small>${completed}/${total}</small></span>`;
+        }).join('')}</span>
       </button>
       <button class="skill-card" data-nav="vocab">
         <span class="skill-card__label">Слова</span>
@@ -103,21 +108,10 @@ export function renderDashboard() {
       </button>
     </div>
 
-    <section class="card dashboard-course">
-      <div class="row-between mb-4"><span class="dim">Программа курса</span><strong>${Math.round((done / Math.max(1, lessons.length)) * 100)}%</strong></div>
-      ${progressBar((done / Math.max(1, lessons.length)) * 100)}
-      <div class="dashboard-levels mt-6">${CURRICULUM.map((lvl) => {
-        const total = lvl.units.reduce((count, unit) => count + unit.lessons.length, 0);
-        const completed = lvl.units.reduce((count, unit) => count + unit.lessons.filter((lesson) => state.lessons[lesson.id]).length, 0);
-        const passed = !!state.milestones?.[lvl.id]?.passed;
-        return `<div class="dashboard-level${passed ? ' dashboard-level--done' : completed ? ' dashboard-level--active' : ''}"><span>${esc(lvl.code)}</span><small>${completed}/${total}</small></div>`;
-      }).join('')}</div>
-      ${topInsight && topInsight.level !== 'ok' ? `<div class="dashboard-insight mt-6"><div><strong>${esc(topInsight.title)}</strong><p>${esc(topInsight.text)}</p></div><button class="btn btn-ghost" data-scroll-to="progress-review">Разобрать</button></div>` : ''}
-    </section>
+    ${topInsight && topInsight.level !== 'ok' ? `<div class="dashboard-insight mb-4"><div><strong>${esc(topInsight.title)}</strong><p>${esc(topInsight.text)}</p></div><button class="btn btn-ghost" data-scroll-to="progress-review">Разобрать</button></div>` : ''}
 
-    <section id="progress-review" class="dashboard-review mt-6" aria-label="Разбор прогресса">
-      <h2>Разбор</h2>
-      <p class="subtitle">Не сколько сделано, а что держится в памяти и куда двигаться дальше.</p>
-      ${renderProgressDetails(state)}
-    </section>`;
+    <details id="progress-review" class="dashboard-review mt-6"${reviewOpen ? ' open' : ''}>
+      <summary><span><strong>Подробный разбор</strong><small>Рекомендации, навыки и история занятий</small></span></summary>
+      ${renderProgressDetails(state, { summary: false })}
+    </details>`;
 }

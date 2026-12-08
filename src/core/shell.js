@@ -20,8 +20,9 @@ import { navigationForProgram, primarySection, sectionTabs } from './navigation.
 
 const badge = (count) => (count ? `<span class="badge">${count}</span>` : '');
 
+// aria-label: на телефоне подпись пункта скрыта, и без него кнопка осталась бы безымянной
 function menuItem(item, target, active, extra = '') {
-  return `<button class="nav-item${active ? ' active' : ''}${extra}" data-nav="${target}"${active ? ' aria-current="page"' : ''}>`;
+  return `<button class="nav-item${active ? ' active' : ''}${extra}" data-nav="${target}" aria-label="${esc(item.label)}"${active ? ' aria-current="page"' : ''}>`;
 }
 
 /**
@@ -30,7 +31,9 @@ function menuItem(item, target, active, extra = '') {
  */
 export function renderMainMenu({ activeApp, activeProgram, due = 0 }) {
   // Подписи разделов с компьютера приходят с локального сервера — экранируем и их
-  const sections = menuApps().map((app) => `${menuItem(app, appHome(app.id, activeProgram), app.id === activeApp)}
+  // Один раздел — переключать нечего: кнопка только занимала бы место
+  const apps = menuApps();
+  const sections = apps.length < 2 ? '' : apps.map((app) => `${menuItem(app, appHome(app.id, activeProgram), app.id === activeApp)}
       <span aria-hidden="true">${itemIcon(app)}</span><span>${esc(app.label)}</span>${app.id === 'english' ? badge(due) : ''}
     </button>`).join('');
   const settings = `${menuItem(SETTINGS, SETTINGS.id, activeApp === SETTINGS.id, ' nav-item--settings')}
@@ -40,7 +43,7 @@ export function renderMainMenu({ activeApp, activeProgram, due = 0 }) {
 }
 
 /** Режимы внутри «Курса» и «Практики». */
-function renderSectionTabs(routeName) {
+export function renderSectionTabs(routeName) {
   const tabs = sectionTabs(routeName);
   if (!tabs.length) return '';
   return `<nav class="section-tabs" aria-label="Режим">
@@ -49,18 +52,23 @@ function renderSectionTabs(routeName) {
 }
 
 /** Меню «Учительской». Экзамен — финальный блок курса, не отдельная программа. */
-export function renderEnglishNav({ routeName, activeProgram, due = 0 }) {
+/** Разделы английского одной полоской — в шапке на компьютере, нижняя панель на телефоне. */
+export function renderEnglishTabs({ routeName, activeProgram, due = 0 }) {
   const activeSection = primarySection(routeName);
   // Вкладки с компьютера подписывает локальный сервер — экранируем, как в главном меню
   const tabs = navigationForProgram(activeProgram).map((item) => {
     const active = item.id === activeSection;
     return `<button class="subnav__tab${active ? ' active' : ''}" data-nav="${esc(item.id)}"${active ? ' aria-current="page"' : ''}>
-      <span aria-hidden="true">${itemIcon(item)}</span><span>${esc(item.label)}</span>${item.id === 'review' ? badge(due) : ''}
+      <span aria-hidden="true">${itemIcon(item)}</span><span>${esc(item.label)}</span>${item.id === 'dashboard' ? badge(due) : ''}
     </button>`;
   }).join('');
 
   return `<nav class="subnav" aria-label="Учительская">
       <div class="subnav__tabs">${tabs}</div>
-    </nav>
-    ${renderSectionTabs(routeName)}`;
+    </nav>`;
+}
+
+export function renderEnglishNav(options) {
+  return `${renderEnglishTabs(options)}
+    ${renderSectionTabs(options.routeName)}`;
 }

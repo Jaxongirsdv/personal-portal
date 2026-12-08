@@ -168,7 +168,7 @@ test('учителя — вкладка «Учительской» между «
   const tabs = renderEnglishNav({ routeName: 'classroom', activeProgram: 'foundation' });
   assert.match(tabs, /class="subnav__tab active" data-nav="classroom" aria-current="page"/);
   const menu = renderMainMenu({ activeApp: appForRoute('classroom'), activeProgram: 'foundation' });
-  assert.match(menu, /data-nav="dashboard" aria-current="page"/, 'в главном меню подсвечена «Учительская»');
+  assert.match(menu, /data-nav="dashboard" aria-label="[^"]+" aria-current="page"/, 'в главном меню подсвечена «Учительская»');
   assert.ok(!menu.includes('data-nav="classroom"'));
 });
 

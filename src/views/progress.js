@@ -300,7 +300,7 @@ export function renderProgress() {
 }
 
 /** Разбор прогресса — часть страницы «Сегодня»: цифры, рекомендации, навыки, история. */
-export function renderProgressDetails(state = loadState()) {
+export function renderProgressDetails(state = loadState(), { summary = true } = {}) {
   const v = vocabSummary(state);
   const tabContent = {
     recommendations: `${renderInsights(state)}${renderDebt(state)}${renderWeak(state)}`,
@@ -308,12 +308,12 @@ export function renderProgressDetails(state = loadState()) {
     history: `${renderActivity(state)}${renderTeacherLessons(state)}${renderAchievements(state)}${renderLevels(state)}`,
   };
   return `
-    <div class="grid grid-4 mt-6">
+    ${summary ? `<div class="grid grid-4 mt-6">
       <div class="stat"><div class="stat-value">${state.streak}🔥</div><div class="stat-label">дней подряд</div></div>
       <div class="stat"><div class="stat-value">${Object.keys(state.lessons || {}).length}</div><div class="stat-label">уроков пройдено</div></div>
       <div class="stat"><div class="stat-value">${v.learning}</div><div class="stat-label">слов изучаешь</div></div>
       <div class="stat"><div class="stat-value" style="color:var(--green)">${v.mastered}</div><div class="stat-label">слов выучено</div></div>
-    </div>
+    </div>` : ''}
 
     <nav class="progress-tabs" aria-label="Детали прогресса">
       <button class="${progressTab === 'recommendations' ? 'active' : ''}" data-progress-tab="recommendations">Рекомендации</button>
