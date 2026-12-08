@@ -38,7 +38,7 @@ export function renderDashboard() {
       <section class="onboarding card">
         <div class="onboarding__hero">
           <div>
-            <div class="onboarding__eyebrow">ENGLISH PORTAL · ТВОЙ ЛИЧНЫЙ ТРЕНЕР</div>
+            <div class="onboarding__eyebrow">ПУТЬ К B2 · ТВОЙ ЛИЧНЫЙ ТРЕНЕР</div>
             <h1>Английский без перегруза</h1>
             <p class="subtitle">Короткие уроки, умные повторения и практика каждый день. Начнём с первого шага и постепенно дойдём до уверенного общения.</p>
           </div>

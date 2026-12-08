@@ -11,7 +11,9 @@ import { setFilter, setQuery, setVocabControl, setVocabPage } from './views/voca
 import { esc, plural } from './core/ui.js';
 import { icon } from './core/icons.js';
 import {
+  NAV,
   isBuiltInRoute,
+  primarySection,
   parseRoute,
   programForRoute,
   routeFromHash,
@@ -213,7 +215,9 @@ function render() {
     theme === 'dark' ? '#101c1b' : '#f4f0e8',
   );
   const activeApp = appForRoute(route.name);
-  document.title = `${appById(activeApp).label} — Путь к B2`;
+  // Вкладка браузера называет раздел («Сегодня», «Курс», «Словарь»), а не приложение целиком
+  const section = activeApp === 'english' ? NAV.find((item) => item.id === primarySection(route.name)) : null;
+  document.title = `${(section || appById(activeApp)).label} — Путь к B2`;
   // Значок «Практики»: слова и фразы с занятий, которые пора повторить
   const due = dueCount();
   const activeProgram = programForRoute(route.name, state.settings.activeProgram);
