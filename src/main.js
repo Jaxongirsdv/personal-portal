@@ -7,7 +7,7 @@ import { getText, plainText } from './data/reading.js';
 import { dueCardIds, duePhraseKeys } from './core/srs.js';
 import { initAutoSync, syncStatus, isEnabled as autoSyncEnabled } from './core/autosync.js';
 
-import { setFilter, setQuery, setVocabControl, setVocabPage } from './views/vocab.js';
+import { setFilter, setQuery, setVocabControl, setVocabPage, toggleVocabFilters } from './views/vocab.js';
 import { esc, plural } from './core/ui.js';
 import { icon } from './core/icons.js';
 import {
@@ -315,6 +315,21 @@ app.addEventListener('click', (e) => {
   if (toggle) {
     const body = document.querySelector(`[data-unit-body="${toggle.dataset.toggleUnit}"]`);
     if (body) body.hidden = !body.hidden;
+    toggle.setAttribute('aria-expanded', String(!!body && !body.hidden));
+    return;
+  }
+  if (target('[data-vocab-filters]')) {
+    toggleVocabFilters();
+    render();
+    return;
+  }
+  // «Все темы уровня»: показать или снова спрятать темы, кроме текущей и следующей
+  const unitsAll = target('[data-units-all]');
+  if (unitsAll) {
+    const show = unitsAll.getAttribute('aria-expanded') !== 'true';
+    document.querySelectorAll(`[data-unit-extra="${unitsAll.dataset.unitsAll}"]`).forEach((el) => { el.hidden = !show; });
+    unitsAll.setAttribute('aria-expanded', String(show));
+    unitsAll.textContent = show ? 'Скрыть лишние темы' : `Все темы уровня · ${unitsAll.dataset.count || ''}`.trim();
     return;
   }
 

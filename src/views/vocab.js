@@ -14,7 +14,9 @@ let sort = 'course';
 let page = 1;
 const PAGE_SIZE = 24;
 const STATUS_FILTERS = new Set(['all', 'learning', 'mastered', 'due']);
-const LEVELS = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1'];
+const LEVELS = ['A1', 'A2', 'B1', 'B2'];
+// Курс идёт от A1 до B2: слова A0 учатся в начале A1, слова C1 — в конце B2
+const courseLevel = (w) => ({ A0: 'A1', C1: 'B2' })[w.level] || w.level;
 
 const TOPICS = {
   greetings: 'Приветствия',
@@ -197,6 +199,11 @@ function renderPhrases(q) {
   </details>`;
 }
 
+// На телефоне фильтры уровня, темы и сортировки свёрнуты в одну кнопку
+let filtersOpen = false;
+export function toggleVocabFilters() { filtersOpen = !filtersOpen; }
+const activeFilters = () => [level !== 'all', topic !== 'all', sort !== 'course'].filter(Boolean).length;
+
 export function renderVocab() {
   const q = query.trim().toLowerCase();
   const unlocked = new Set(unlockedVocabIds(loadState().lessons));
@@ -208,7 +215,7 @@ export function renderVocab() {
     if (filter === 'mastered' && !p.mastered) return false;
     if (filter === 'due' && !due) return false;
     if (scope === 'unlocked' && !unlocked.has(w.id)) return false;
-    if (level !== 'all' && w.level !== level) return false;
+    if (level !== 'all' && courseLevel(w) !== level) return false;
     if (topic !== 'all' && w.topic !== topic) return false;
     if (!q) return true;
     return w.en.toLowerCase().includes(q) || w.ru.toLowerCase().includes(q);
@@ -219,7 +226,7 @@ export function renderVocab() {
   });
 
   const topics = [...new Set(VOCAB
-    .filter((w) => (scope === 'all' || unlocked.has(w.id)) && (level === 'all' || w.level === level))
+    .filter((w) => (scope === 'all' || unlocked.has(w.id)) && (level === 'all' || courseLevel(w) === level))
     .map((w) => w.topic))];
   const counts = VOCAB.reduce((out, w) => {
     const p = wordProgress(w.id);
@@ -243,12 +250,11 @@ export function renderVocab() {
 
   return `
     <h1>Словарь</h1>
-    <p class="subtitle">
-      Открыто уроками <strong>${unlocked.size}</strong> из ${VOCAB.length} слов словаря — их ты и повторяешь.
-      Нажми 🔊, чтобы услышать произношение.
-      Значки справа — две стороны карточки: 👁 узнавание (англ. → рус.)
-      и ✍️ воспроизведение (рус. → англ.), у каждой свой интервал.
-    </p>
+    <p class="subtitle vocab-lead">Открыто уроками <strong>${unlocked.size}</strong> из ${VOCAB.length} слов — их ты и повторяешь.</p>
+    <details class="vocab-help">
+      <summary>Как читать значки</summary>
+      <p>🔊 — послушать произношение. Справа две стороны карточки: 👁 узнавание (англ. → рус.) и ✍️ воспроизведение (рус. → англ.), у каждой свой интервал.</p>
+    </details>
 
     <div class="vocab-toolbar">
       <input class="text-input" placeholder="Поиск по слову или переводу…"
@@ -270,7 +276,10 @@ export function renderVocab() {
 
     ${renderPhrases(q)}
 
-    <div class="vocab-controls">
+    <button class="btn vocab-filters-toggle" data-vocab-filters aria-expanded="${filtersOpen}" aria-controls="vocab-controls">
+      Фильтры${activeFilters() ? ` · ${activeFilters()}` : ''} <span class="faint">· найдено ${list.length}</span>
+    </button>
+    <div id="vocab-controls" class="vocab-controls${filtersOpen ? ' is-open' : ''}">
       <label><span>Уровень</span><select class="theme-select" data-vocab-control="level">
         <option value="all">Все уровни</option>
         ${LEVELS.map((item) => `<option value="${item}" ${level === item ? 'selected' : ''}>${item}</option>`).join('')}
@@ -289,7 +298,9 @@ export function renderVocab() {
 
     ${
       list.length === 0
-        ? '<div class="empty"><div class="empty-icon">🔍</div>Ничего не найдено</div>'
+        ? scope === 'unlocked' && unlocked.size === 0
+          ? '<div class="empty"><div class="empty-icon">📖</div><p>Слова откроются после первого урока: каждый урок добавляет сюда свои слова.</p><button class="btn btn-primary" data-nav="roadmap">К урокам</button></div>'
+          : '<div class="empty"><div class="empty-icon">🔍</div>Ничего не найдено</div>'
         : visible
             .map((w) => {
               const p = wordProgress(w.id);

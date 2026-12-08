@@ -96,7 +96,7 @@ function levelCheckRow(state, level) {
   if (!findLevelCheck(level.code)) return '';
   const last = lastLevelCheck(state, level.code);
   return `
-    <button class="lesson-row lesson-row--practice" data-nav="level-check:${esc(level.code)}">
+    <button class="lesson-row lesson-row--practice lesson-row--check" data-nav="level-check:${esc(level.code)}">
       <span class="lesson-check${last?.passed ? ' done' : ''}">${last?.passed ? '✓' : '→'}</span>
       <span style="flex:1"><span class="faint">Проверка уровня:</span> ${esc(level.code)} — чтение и аудирование</span>
       <span class="faint">${last ? `${last.passed ? 'подтверждён' : 'не подтверждён'} · чтение ${recordPercent(last, 'Reading')}%, аудирование ${recordPercent(last, 'Listening')}%` : 'без подсказок, с отчётом'}</span>
@@ -139,6 +139,12 @@ function examBlock(state) {
     </div>`;
 }
 
+/** Номер темы, на которой сейчас идёт работа: первая, где не все уроки закреплены. */
+function focusFrom(state, level) {
+  const at = level.units.findIndex((unit) => unit.lessons.some((l) => lessonStage(state.lessons[l.id]) !== 'mastered'));
+  return at === -1 ? Math.max(0, level.units.length - 1) : at;
+}
+
 export function renderRoadmap() {
   const state = loadState();
   // Уроки курса, по которым пройдено занятие с учителем: оно засчитано в курс
@@ -149,7 +155,7 @@ export function renderRoadmap() {
     <div class="roadmap-head">
       <div><span class="eyebrow">Твой маршрут</span><h1>Дорожная карта</h1><p class="subtitle">От A1 до экзамена. Каждый уровень заканчивается чтением, диалогами и проверкой.</p></div>
       ${next ? `<div class="roadmap-next">
-        <span>Сейчас в работе · ${esc(next.level.code)}</span>
+        <span>Следующий шаг · ${esc(next.level.code)}</span>
         <strong>${next.type === 'lesson' ? esc(next.lesson.title) : next.type === 'practice' ? `Практика: ${esc(next.lesson.title)}` : next.type === 'exam' ? 'Экзамен — финальный блок' : `Проверка уровня ${esc(next.level.code)}`}</strong>
         <button class="btn btn-primary" data-nav="${esc(next.route)}">${next.type === 'exam' ? 'Открыть экзамен' : `Продолжить ${esc(next.level.code)}`} →</button>
       </div>` : '<div class="roadmap-next roadmap-next--done"><span>Маршрут завершён</span><strong>Все уровни пройдены</strong></div>'}
@@ -172,7 +178,7 @@ export function renderRoadmap() {
       </button>
     </nav>
 
-    <div class="roadmap-level-label"><span>Уровни курса</span><small>Пройденные уровни свёрнуты — нажми «Показать»</small></div>
+    ${CURRICULUM.some((level) => levelStatus(state, level) === 'passed') ? '<div class="roadmap-level-label"><span>Уровни курса</span><small>Пройденные уровни свёрнуты — нажми «Показать»</small></div>' : ''}
 
     ${CURRICULUM.map((level) => {
       const { total, done, complete } = levelProgress(state, level);
@@ -188,19 +194,22 @@ export function renderRoadmap() {
           <div class="level-head">
             <span class="level-code${milestone?.passed ? ' done' : ''}">${esc(level.code)}</span>
             <strong style="font-size:17px">${esc(level.title)}</strong>
-            <span class="level-status level-status--${status}">${LEVEL_STATUS_LABEL[status]}</span>
+            ${current ? '' : `<span class="level-status level-status--${status}">${LEVEL_STATUS_LABEL[status]}</span>`}
             <span class="faint" style="margin-left:auto">${levelUnlocked ? `${done} / ${total}` : ''}</span>
             ${collapsed ? `<button class="btn btn-ghost level-expand" data-toggle-level="${esc(level.id)}" aria-expanded="false">Показать</button>` : ''}
           </div>
-          ${!collapsed ? `<div class="faint" style="margin-bottom:12px">${esc(level.goal)}</div>` : ''}
+          ${!collapsed ? `<div class="faint"${levelUnlocked ? ' style="margin-bottom:12px"' : ''}>${esc(level.goal)}</div>` : ''}
           ${levelUnlocked && !collapsed ? progressBar((done / total) * 100, milestone?.passed) : ''}
 
           <div data-level-body="${esc(level.id)}" ${collapsed ? 'hidden' : ''}>
           ${levelUnlocked ? level.units
-            .map((unit) => {
+            .map((unit, index) => {
               const uDone = unit.lessons.filter((l) => lessonStage(state.lessons[l.id]) === 'mastered').length;
               const planned = unit.planned || unit.lessons.length === 0;
-              return `
+              // В текущем уровне на виду только текущая тема и следующая, остальные — по кнопке «Все темы»
+              const extra = current && (index < focusFrom(state, level) || index > focusFrom(state, level) + 1);
+              const open = current && index === focusFrom(state, level);
+              return `${extra ? `<div data-unit-extra="${esc(level.id)}" hidden>` : ''}
                 <div class="unit${planned ? ' unit-planned' : ''}">
                   <div class="unit-icon">${esc(unit.icon || '📘')}</div>
                   <div style="flex:1">
@@ -214,10 +223,10 @@ export function renderRoadmap() {
                   ${
                     planned
                       ? ''
-                      : `<button class="btn btn-ghost" data-toggle-unit="${esc(unit.id)}">Уроки</button>`
+                      : `<button class="btn btn-ghost" data-toggle-unit="${esc(unit.id)}" aria-expanded="${open}">Уроки</button>`
                   }
                 </div>
-                <div data-unit-body="${esc(unit.id)}" hidden style="padding-left:46px">
+                <div data-unit-body="${esc(unit.id)}" ${open ? '' : 'hidden '}style="padding-left:46px">
                   ${unit.lessons
                     .map((lesson) => {
                       const stage = lessonStage(state.lessons[lesson.id]);
@@ -241,9 +250,10 @@ export function renderRoadmap() {
                         })() : ''}`;
                     })
                     .join('')}
-                </div>`;
+                </div>${extra ? '</div>' : ''}`;
             })
-            .join('') : '<div class="curriculum-lock"><strong>Уровень пока закрыт</strong><span>Сдай проверку предыдущего уровня, чтобы продолжить.</span></div>'}
+            .join('') : ''}
+          ${current && levelUnlocked && level.units.length > 2 ? `<button class="btn btn-ghost unit-all" data-units-all="${esc(level.id)}" data-count="${level.units.length}" aria-expanded="false">Все темы уровня · ${level.units.length}</button>` : ''}
           ${levelUnlocked ? practiceRows(state, level) : ''}
           ${levelCheckRow(state, level)}
 

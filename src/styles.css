@@ -1723,3 +1723,23 @@ table.theory tr:last-child td { border-bottom: none; }
 @media (max-width: 520px) {
   .daily-plan__item .btn, .dashboard-insight .btn { min-height: 44px; }
 }
+
+/* «Курс»: кнопка «Все темы уровня» под текущей и следующей темой */
+.unit-all { display:block; width:100%; min-height:44px; margin:4px 0 8px; }
+
+/* «Словарь»: короткое пояснение, значки — по раскрытию */
+.vocab-lead { margin-bottom: 4px; }
+.vocab-help { margin-bottom: 16px; color: var(--text-dim); font-size: 13px; }
+.vocab-help summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--accent-text); cursor: pointer; }
+.vocab-help p { margin: 4px 0 0; max-width: 70ch; }
+.vocab-filters-toggle { display: none; }
+
+@media (max-width: 520px) {
+  /* Фильтры свёрнуты в одну кнопку */
+  .vocab-filters-toggle { display: flex; width: 100%; min-height: 44px; justify-content: center; gap: 4px; margin-bottom: 12px; }
+  .vocab-controls:not(.is-open) { display: none; }
+  .vocab-help summary { min-height: 44px; }
+  /* Строка проверки уровня: подпись уходит под название, а не жмётся справа */
+  .lesson-row--check { flex-wrap: wrap; }
+  .lesson-row--check > .faint:last-child { flex-basis: 100%; max-width: none; padding-left: 34px; text-align: left; }
+}
