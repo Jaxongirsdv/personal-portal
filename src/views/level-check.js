@@ -204,7 +204,7 @@ function renderReportCard(record) {
       <span class="skill-report__meta">${item.correct} из ${item.total} · ${item.percent}%</span>
       <strong class="skill-report__level skill-report__level--${item.percent >= LEVEL_CHECK_PASS ? 'ok' : 'low'}">${levelFor(item.percent, record.level)}</strong>
     </div>`).join('')}</div>
-    <p class="faint skill-report__disclaimer">Внутренняя оценка портала (тест v${record.version || 1}, вариант ${esc(record.variant || '—')}), не официальный сертификат. Письмо и говорение в эту проверку пока не входят.</p>
+    <p class="faint skill-report__disclaimer">Внутренняя оценка сайта (тест v${record.version || 1}, вариант ${esc(record.variant || '—')}), не официальный сертификат. Письмо и говорение в эту проверку пока не входят.</p>
   </section>`;
 }
 

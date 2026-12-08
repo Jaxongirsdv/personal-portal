@@ -1743,3 +1743,15 @@ table.theory tr:last-child td { border-bottom: none; }
   .lesson-row--check { flex-wrap: wrap; }
   .lesson-row--check > .faint:last-child { flex-basis: 100%; max-width: none; padding-left: 34px; text-align: left; }
 }
+
+/* Экзамен закрыт: обзор навыков без заданий */
+.exam-locked__skills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.exam-skill--preview { cursor: default; }
+@media (max-width: 520px) { .exam-locked__skills { grid-template-columns: 1fr; } }
+
+/* Режим фокуса: во время урока, практики и заданий нижняя панель не отвлекает, выход — «← Выйти» */
+@media (max-width: 520px) {
+  html.focus-mode .topbar .subnav__tabs { display: none; }
+  html.focus-mode body { padding-bottom: env(safe-area-inset-bottom); }
+}
+.focus-exit { min-height: 44px; margin-bottom: 8px; }

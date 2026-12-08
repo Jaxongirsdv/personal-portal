@@ -15,7 +15,7 @@ import { renderB2Mock } from '../views/b2-mock.js';
 import { renderMilestone } from '../views/milestone.js';
 import { renderLessonPractice } from '../views/lesson-practice.js';
 import { renderLevelCheck } from '../views/level-check.js';
-import { renderExam, renderExamErrors, renderExamMocks, renderExamReadiness, renderExamSkills } from '../views/exam.js';
+import { isExamOpen, renderExamLocked, renderExam, renderExamErrors, renderExamMocks, renderExamReadiness, renderExamSkills } from '../views/exam.js';
 import { renderB2Objective } from '../views/b2-objective.js';
 import { renderB2Writing } from '../views/b2-writing.js';
 import { renderFullMock } from '../views/b2-full-mock.js';
@@ -52,7 +52,7 @@ const SCREEN_RENDERERS = {
 
 /**
  * Раздел с этого компьютера получает свой контейнер: после отрисовки
- * портал отдаёт его разделу в mount(), и тот оживляет экран сам.
+ * сайт отдаёт его разделу в mount(), и тот оживляет экран сам.
  */
 function renderExtension(section, route) {
   let html = '';
@@ -65,7 +65,11 @@ function renderExtension(section, route) {
   return `<div class="ext-section" data-ext-root="${section.id}">${html}</div>`;
 }
 
+// Экзаменационные экраны: пока не пройдена проверка B2, вместо них — обзор экзамена без заданий
+const EXAM_ROUTES = new Set(['exam', 'exam-skills', 'exam-mocks', 'exam-errors', 'exam-readiness', 'b2-reading', 'b2-listening', 'b2-writing', 'b2-full-mock', 'b2-speaking', 'b2-mock']);
+
 export function renderRoute(route) {
+  if (EXAM_ROUTES.has(route.name) && !isExamOpen()) return renderExamLocked();
   const screen = SCREEN_RENDERERS[route.name];
   if (screen) return screen(route);
   const section = extensionSection(route.name);

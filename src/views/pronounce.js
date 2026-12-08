@@ -59,10 +59,10 @@ function renderUnsupported() {
     <div class="callout warn mt-4">
       <span class="callout-label">Недоступно</span>
       Этот браузер не умеет распознавать речь. Тренажёр работает в Chrome
-      и Edge — открой портал там.
+      и Edge — открой сайт там.
     </div>
     <p class="dim mt-4">
-      Остальные разделы портала от этого не зависят: уроки, повторения
+      Остальные разделы сайта от этого не зависят: уроки, повторения
       и озвучка работают везде.
     </p>
     <button class="btn btn-primary mt-4" data-nav="dashboard">На главную</button>

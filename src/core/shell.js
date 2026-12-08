@@ -1,11 +1,11 @@
 /**
- * Общий каркас портала: главное меню и меню «Учительской» (английского).
+ * Общий каркас сайта: главное меню и меню «Учительской» (английского).
  *
  * Разметка собирается здесь, а не в main.js, чтобы её можно было проверить
  * тестами без браузера.
  *
  * Уровней навигации не больше трёх, и каждый живёт в своём месте:
- *   1. разделы портала — верхняя панель;
+ *   1. разделы сайта — верхняя панель;
  *   2. экраны «Учительской» — вкладки над содержимым, рядом выбор программы
  *      (на телефоне эти вкладки — нижняя панель);
  *   3. режимы внутри «Курса» и «Практики» — маленькие вкладки под ними.
@@ -39,7 +39,7 @@ export function renderMainMenu({ activeApp, activeProgram, due = 0 }) {
   const settings = `${menuItem(SETTINGS, SETTINGS.id, activeApp === SETTINGS.id, ' nav-item--settings')}
       <span aria-hidden="true">${itemIcon(SETTINGS)}</span><span>${SETTINGS.label}</span>
     </button>`;
-  return `<nav class="main-menu" aria-label="Разделы портала">${sections}${settings}</nav>`;
+  return `<nav class="main-menu" aria-label="Разделы сайта">${sections}${settings}</nav>`;
 }
 
 /** Режимы внутри «Курса» и «Практики». */

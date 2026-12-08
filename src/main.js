@@ -55,6 +55,8 @@ import * as LessonPractice from './views/lesson-practice.js';
 import { setProgressTab } from './views/progress.js';
 import { toggleMockPart, startB2Mock, exitB2Mock, startMockPart, answerMock, nextMockQuestion, finishMockPractice, startMockSpeakingTimer, syncMockText, mockWritingStatus, toggleMockCriterion, finalizeMockAttempt, startNewMockAttempt } from './views/b2-mock.js';
 import { setReviewOpen } from './views/dashboard.js';
+import { isExamOpen } from './views/exam.js';
+const FOCUS_ROUTES = new Set(['lesson', 'practice', 'milestone', 'level-check']);
 // toggle не всплывает, поэтому ловим на погружении
 document.addEventListener('toggle', (event) => { if (event.target.id === 'progress-review') setReviewOpen(event.target.open); }, true);
 import { isLessonUnlocked } from './core/curriculum-progress.js';
@@ -218,11 +220,18 @@ function render() {
   // Вкладка браузера называет раздел («Сегодня», «Курс», «Словарь»), а не приложение целиком
   const section = activeApp === 'english' ? NAV.find((item) => item.id === primarySection(route.name)) : null;
   document.title = `${(section || appById(activeApp)).label} — Путь к B2`;
+  // Режим фокуса: на уроке, практике, проверке и в задании экзамена нижняя панель на телефоне спрятана
+  const examTask = route.name.startsWith('b2-') && isExamOpen();
+  document.documentElement.classList.toggle('focus-mode', FOCUS_ROUTES.has(route.name) || examTask);
   // Значок «Практики»: слова и фразы с занятий, которые пора повторить
   const due = dueCount();
   const activeProgram = programForRoute(route.name, state.settings.activeProgram);
   const english = activeApp === 'english';
-  const pageTop = `${english ? renderSectionTabs(route.name) : ''}${
+  // В режиме фокуса нижней панели нет: экранам без своего «← Выйти» даём кнопку возврата
+  const focusExit = (FOCUS_ROUTES.has(route.name) && route.name !== 'lesson') || examTask
+    ? `<button class="btn btn-ghost focus-exit" data-nav="${examTask ? 'exam' : 'roadmap'}">← ${examTask ? 'К экзамену' : 'К курсу'}</button>`
+    : '';
+  const pageTop = `${focusExit}${english ? renderSectionTabs(route.name) : ''}${
     hasSaveError() ? `<div class="storage-warning" role="alert">
       <span>⚠ Прогресс английского пока не сохраняется в браузере.</span>
       <button data-nav="settings">Открыть настройки</button>

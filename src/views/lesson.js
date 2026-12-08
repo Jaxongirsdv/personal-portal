@@ -95,7 +95,8 @@ function renderTheory() {
   const { lesson, theoryIdx } = s;
   const block = lesson.theory[theoryIdx];
   const checks = lesson.exercises.filter((exercise) => exercise.type === 'choice');
-  const check = checks[theoryIdx % checks.length];
+  // Каждый вопрос — один раз: если шагов теории больше, чем вопросов, на последних шагах проверки нет
+  const check = checks[theoryIdx];
   const last = theoryIdx === lesson.theory.length - 1;
   return `
     ${renderLessonHeader('theory')}
@@ -140,9 +141,11 @@ function renderVocabulary() {
 }
 
 function renderLessonHeader(active) {
-  const stages = [['theory', 'Теория'], ['vocab', 'Слова'], ['exercises', 'Практика'], ['done', 'Результат']];
+  // Шаг «Слова» показываем, только если в уроке есть слова
+  const stages = [['theory', 'Теория'], ['vocab', 'Слова'], ['exercises', 'Практика'], ['done', 'Результат']]
+    .filter(([id]) => id !== 'vocab' || s.lesson.vocab.length);
   const activeIndex = stages.findIndex(([id]) => id === active);
-  return `<div class="lesson-topbar"><button class="btn btn-ghost" data-lesson-action="exit">← Выйти</button><div class="lesson-stagebar">${stages.map(([id, label], index) => `<span class="${index < activeIndex ? 'done' : index === activeIndex ? 'current' : ''}${id === 'vocab' && !s.lesson.vocab.length ? ' skipped' : ''}"><i>${index < activeIndex ? '✓' : index + 1}</i>${label}</span>`).join('')}</div></div>`;
+  return `<div class="lesson-topbar"><button class="btn btn-ghost" data-lesson-action="exit">← Выйти</button><div class="lesson-stagebar">${stages.map(([id, label], index) => `<span class="${index < activeIndex ? 'done' : index === activeIndex ? 'current' : ''}"><i>${index < activeIndex ? '✓' : index + 1}</i>${label}</span>`).join('')}</div></div>`;
 }
 
 /**

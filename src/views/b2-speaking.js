@@ -49,7 +49,7 @@ function prompt() {
 export async function startRecording(rerender) {
   if (!s || timer || s.recording) return false;
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-    s.error = 'Этот браузер не поддерживает запись. Открой портал в современном Chrome или Edge.';
+    s.error = 'Этот браузер не поддерживает запись. Открой сайт в современном Chrome или Edge.';
     rerender();
     return false;
   }

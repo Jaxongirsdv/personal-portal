@@ -289,7 +289,7 @@ export function renderListening() {
       <div class="callout warn mt-4">
         <span class="callout-label">Недоступно</span>
         В этом браузере нет синтеза речи, а без него диктант невозможен.
-        Открой портал в Chrome или Edge.
+        Открой сайт в Chrome или Edge.
       </div>
       <button class="btn btn-primary mt-4" data-nav="dashboard">На главную</button>`;
   }

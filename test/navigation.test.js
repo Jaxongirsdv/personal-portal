@@ -66,12 +66,23 @@ test('пустой параметр нормализуется в null', () => {
 });
 
 test('hash сохраняет маршрут и параметр урока', () => {
-  assert.equal(routeHash('lesson:a1-u2-l3'), '#/foundation/lesson:a1-u2-l3');
+  assert.equal(routeHash('lesson:a1-u2-l3'), '#/lesson:a1-u2-l3', 'адрес без «foundation/»');
   assert.deepEqual(routeFromHash('#/foundation/lesson:a1-u2-l3'), {
     name: 'lesson',
     param: 'a1-u2-l3',
   });
   assert.deepEqual(routeFromHash('#/lesson:a1-u2-l3'), { name: 'lesson', param: 'a1-u2-l3' });
+});
+
+test('новые короткие адреса и старые #/foundation/… ведут на те же экраны', () => {
+  assert.equal(routeHash('dashboard'), '#/today');
+  assert.equal(routeHash('roadmap'), '#/course');
+  assert.equal(routeHash('review'), '#/review');
+  assert.equal(routeHash('practice:a1-u1-l1'), '#/lesson-practice:a1-u1-l1');
+  assert.deepEqual(routeFromHash('#/course'), { name: 'roadmap', param: null });
+  assert.deepEqual(routeFromHash('#/foundation/practice'), { name: 'review', param: null });
+  assert.deepEqual(routeFromHash('#/foundation/lesson-practice:x'), { name: 'practice', param: 'x' });
+  assert.deepEqual(routeFromHash('#/lesson-practice:x'), { name: 'practice', param: 'x' });
 });
 
 test('пустой или неизвестный hash открывает обзор английского', () => {

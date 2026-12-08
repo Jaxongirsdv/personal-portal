@@ -218,7 +218,7 @@ function renderEmpty() {
   const mistakeCount = Object.values(loadState().cards || {}).filter((card) => card.lastLapseAt).length;
 
   // «Нечего повторять» и «новое придержано» — разные вещи, и путать их нельзя:
-  // во втором случае работа есть, просто портал решил не наваливать всё сразу.
+  // во втором случае работа есть, просто сайт решил не наваливать всё сразу.
   const held =
     heldBack > 0
       ? `<div class="callout mt-4" style="max-width:520px;margin-left:auto;margin-right:auto">

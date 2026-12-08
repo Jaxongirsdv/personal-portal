@@ -3,9 +3,9 @@
  *
  * Некоторым разделам нужен сервер на самом компьютере: ИИ-офису, например,
  * чтобы запускать агентов. Его код — отдельный кусок сборки (src/office),
- * и портал загружает его, только когда открыт с этого компьютера (localhost).
+ * и сайт загружает его, только когда открыт с этого компьютера (localhost).
  * На GitHub Pages и на телефоне таких разделов нет, и в меню они не
- * появляются: пустых разделов портал не показывает.
+ * появляются: пустых разделов сайт не показывает.
  *
  * Модуль ничего не импортирует, поэтому им могут пользоваться и меню,
  * и маршруты, не замыкаясь друг на друга.
@@ -20,7 +20,7 @@ const LOAD_TIMEOUT = 3000;
 const sections = new Map();
 const aliases = new Map(); // старый адрес → { name, param } раздела
 
-/** Открыт ли портал с этого компьютера. */
+/** Открыт ли сайт с этого компьютера. */
 export function isLocalHost(hostname) {
   return LOCAL_HOSTS.has(String(hostname || '').toLowerCase());
 }
@@ -41,7 +41,7 @@ export function isLocalHost(hostname) {
  *   note — о чём занятие. Так урок «Past Simple» ведёт к учителю на ту же тему;
  * - render(param) — разметка экрана строкой;
  * - mount(root, param) — оживить экран после отрисовки, root — его контейнер;
- * - unmount() — портал уходит с раздела.
+ * - unmount() — сайт уходит с раздела.
  */
 export function registerSection(section, { reserved = () => false, parents = [] } = {}) {
   const id = String(section?.id ?? '');
@@ -121,8 +121,8 @@ export function resetExtensions() {
  *
  * load() возвращает модуль с функцией register(api) по умолчанию. Модуль
  * сам решает, подключаться ли: без сервера офиса он ничего не регистрирует.
- * Не загрузился — портал остаётся обычным. Сломанный раздел тоже не должен
- * ронять портал: ошибка уходит в консоль, остальное работает.
+ * Не загрузился — сайт остаётся обычным. Сломанный раздел тоже не должен
+ * ронять сайт: ошибка уходит в консоль, остальное работает.
  */
 export async function loadExtensions({ hostname, api, load, timeout = LOAD_TIMEOUT }) {
   if (!isLocalHost(hostname)) return false;
@@ -132,7 +132,7 @@ export async function loadExtensions({ hostname, api, load, timeout = LOAD_TIMEO
   try {
     let module;
     try {
-      // Завис сервер — портал всё равно открывается, просто без его разделов
+      // Завис сервер — сайт всё равно открывается, просто без его разделов
       module = await Promise.race([load(), expire]);
     } catch {
       return false;

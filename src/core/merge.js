@@ -84,7 +84,7 @@ function mergeCards(local = {}, remote = {}) {
 function mergePhrases(local = {}, remote = {}) {
   const out = {};
   for (const [key, phrase] of [...Object.entries(remote), ...Object.entries(local)]) {
-    // Ключ фразы — хеш из букв и цифр (core/phrases.js); другое пришло не от портала
+    // Ключ фразы — хеш из букв и цифр (core/phrases.js); другое пришло не от сайта
     if (!PHRASE_KEY.test(key) || !phrase || typeof phrase !== 'object') continue;
     const kept = out[key];
     const earlier = phrase.addedAt && (!kept?.addedAt || phrase.addedAt <= kept.addedAt);
@@ -357,7 +357,7 @@ export function recomputeStreak(history, today) {
 }
 
 /**
- * Сливает два состояния портала.
+ * Сливает два состояния сайта.
  *
  * `local` имеет приоритет в настройках: скорость речи, цель на день
  * и ключ API — свойства конкретного устройства, а не общего прогресса.

@@ -57,7 +57,7 @@ const SECTION_BY_ROUTE = {
   'level-check': 'roadmap',
 };
 
-// Экраны английского и портала. Адрес настроек короткий: #/settings
+// Экраны английского и сайта. Адрес настроек короткий: #/settings
 const ROUTE_NAMES = new Set([...Object.keys(SECTION_BY_ROUTE), ...PORTAL_ROUTES]);
 
 /**
@@ -70,21 +70,22 @@ export function isBuiltInRoute(name) {
 
 const isRoute = (name) => ROUTE_NAMES.has(name) || Boolean(extensionSection(name));
 
+// Адреса курса без «foundation/»: курс один, отдельной программы «База» больше нет
 const PUBLIC_ROUTE = {
-  dashboard: 'foundation/today',
-  roadmap: 'foundation/course',
-  lesson: 'foundation/lesson',
-  milestone: 'foundation/milestone',
-  practice: 'foundation/lesson-practice',
-  reading: 'foundation/reading',
-  dialogue: 'foundation/dialogue',
-  review: 'foundation/practice',
-  pronounce: 'foundation/pronunciation',
-  listening: 'foundation/listening',
-  writing: 'foundation/writing',
-  vocab: 'foundation/vocab',
-  progress: 'foundation/progress',
-  'level-check': 'foundation/level-check',
+  dashboard: 'today',
+  roadmap: 'course',
+  lesson: 'lesson',
+  milestone: 'milestone',
+  practice: 'lesson-practice',
+  reading: 'reading',
+  dialogue: 'dialogue',
+  review: 'review',
+  pronounce: 'pronunciation',
+  listening: 'listening',
+  writing: 'writing',
+  vocab: 'vocab',
+  progress: 'progress',
+  'level-check': 'level-check',
   settings: 'settings',
   exam: 'exam/today',
   'exam-skills': 'exam/skills',
@@ -99,7 +100,27 @@ const PUBLIC_ROUTE = {
   'b2-full-mock': 'exam/full-mock',
 };
 
-const INTERNAL_ROUTE = Object.fromEntries(Object.entries(PUBLIC_ROUTE).map(([internal, publicName]) => [publicName, internal]));
+// Старые адреса (#/foundation/…) из закладок и истории продолжают открываться
+const LEGACY_ROUTE = {
+  'foundation/today': 'dashboard',
+  'foundation/course': 'roadmap',
+  'foundation/lesson': 'lesson',
+  'foundation/milestone': 'milestone',
+  'foundation/lesson-practice': 'practice',
+  'foundation/reading': 'reading',
+  'foundation/dialogue': 'dialogue',
+  'foundation/practice': 'review',
+  'foundation/pronunciation': 'pronounce',
+  'foundation/listening': 'listening',
+  'foundation/writing': 'writing',
+  'foundation/vocab': 'vocab',
+  'foundation/progress': 'progress',
+  'foundation/level-check': 'level-check',
+};
+const INTERNAL_ROUTE = {
+  ...LEGACY_ROUTE,
+  ...Object.fromEntries(Object.entries(PUBLIC_ROUTE).map(([internal, publicName]) => [publicName, internal])),
+};
 
 const SECTION_TABS = {
   review: [
@@ -117,7 +138,7 @@ export function primarySection(routeName) {
 }
 
 /**
- * Программа английского, к которой относится экран. Экраны портала
+ * Программа английского, к которой относится экран. Экраны сайта
  * программу не меняют: открыв настройки посреди подготовки к экзамену,
  * человек должен вернуться к экзамену, а не к базе.
  */

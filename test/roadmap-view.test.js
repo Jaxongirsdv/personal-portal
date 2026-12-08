@@ -30,3 +30,26 @@ test('у текущего уровня остальные темы спрята�
   assert.match(html, new RegExp(`data-units-all="${first.id}"`));
   assert.match(html, new RegExp(`data-unit-body="${first.units[0].id}" style`), 'текущая тема раскрыта');
 });
+
+test('экран экзамена говорит языком единого курса, без «Базы»', async () => {
+  resetState();
+  const { renderExam: renderExamOverview } = await import('../src/views/exam.js');
+  const html = renderExamOverview();
+  assert.doesNotMatch(html, /«База»|Открыть базу|программ/i);
+  assert.match(html, /ФИНАЛ КУРСА/);
+  assert.match(html, /data-nav="roadmap"/);
+});
+
+test('до проверки B2 экзамен показывает обзор без заданий, после — задания', async () => {
+  const { renderRoute } = await import('../src/core/render-route.js');
+  const { update } = await import('../src/core/storage.js');
+  resetState();
+  for (const name of ['exam', 'exam-mocks', 'b2-reading', 'b2-full-mock']) {
+    const html = renderRoute({ name, param: null });
+    assert.match(html, /Экзамен откроется после B2/, name);
+    assert.doesNotMatch(html, /data-nav="b2-/, `${name}: без ссылок на задания`);
+  }
+  const last = CURRICULUM[CURRICULUM.length - 1];
+  update((s) => { s.milestones[last.id] = { passed: true, bestScore: 90 }; });
+  assert.doesNotMatch(renderRoute({ name: 'exam', param: null }), /Экзамен откроется/);
+});

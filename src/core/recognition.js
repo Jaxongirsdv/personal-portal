@@ -34,7 +34,7 @@ export const ERRORS = {
   'audio-capture': 'Микрофон не найден.',
   network: 'Распознаванию нужен интернет — сейчас его нет.',
   aborted: 'Запись прервана.',
-  unsupported: 'Этот браузер не умеет распознавать речь. Открой портал в Chrome или Edge.',
+  unsupported: 'Этот браузер не умеет распознавать речь. Открой сайт в Chrome или Edge.',
 };
 
 export function describeError(code) {
