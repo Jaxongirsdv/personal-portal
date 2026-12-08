@@ -4,6 +4,7 @@ import * as Mic from '../core/recognition.js';
 import * as Speech from '../core/speech.js';
 import { today } from '../core/storage.js';
 import { addPhrase, importClassroomCards, listPhrases } from '../core/phrases.js';
+import { TEACHER_XP, creditTeacherTurn, importTeacherLessons, recordTeacherLesson } from '../core/teacher-progress.js';
 import { BOOKS, COURSE_LESSONS, TEACHERS, getLesson, opening, parseRoute } from './course.js';
 import { renderClassroom } from './view.js';
 
@@ -85,6 +86,9 @@ export function createClassroomSection() {
       // Добавляется только новое, база остаётся как есть
       const moved = importClassroomCards(state.cards, n => getLesson(n)?.title);
       if (moved) ui.notice = `Фразы из прежнего «Моего словаря» теперь в общем словаре: ${moved}. Они повторяются в «Практике».`;
+      // Один прогресс: занятия, завершённые раньше, засчитываются в курс, XP и серию — один раз
+      const counted = importTeacherLessons(state.completedAt, n => getLesson(n));
+      if (counted) ui.notice = `Пройденные занятия с учителями засчитаны в общий прогресс: ${counted}.`;
       ui.connectionLost=false;
       const key=currentKey(), queued=readLocal('outbox.'+key,null);
       if (queued && !busy.has(key)) {
@@ -127,8 +131,10 @@ export function createClassroomSection() {
     draw();
     let failure='';
     try {
-      await api('message',{id,teacher:person,lesson:lessonId,input,mode,book:ui.book,due:dueVocabulary()});
+      const reply = await api('message',{id,teacher:person,lesson:lessonId,input,mode,book:ui.book,due:dueVocabulary()});
       saveLocal('outbox.'+key,null);
+      // Ответ учителя на настоящую попытку засчитывается в XP и серию, как упражнения курса
+      if (reply.attempt) creditTeacherTurn();
     } catch (error) { failure=error.message; }
     finally { busy.delete(key); }
     if (!active || person!==teacher || state?.lesson!==lessonId) return;
@@ -216,7 +222,14 @@ export function createClassroomSection() {
       if (d.book && Object.hasOwn(BOOKS,d.book)) { ui.book=d.book; draw(); return; }
       if (d.action==='reader') { ui.reader=!ui.reader; draw(); return; }
       if (d.action==='complete') {
-        el.disabled=true; await api('complete',{lesson:state.lesson}); return change('emma',null);
+        el.disabled=true;
+        const finished = getLesson(state.lesson);
+        await api('complete',{lesson:finished.id});
+        // Один прогресс: занятие засчитывается в курс, XP и серию на всех устройствах
+        const counted = recordTeacherLesson({ lesson:finished.id, title:finished.title, course:finished.course });
+        await change('emma',null);
+        if (counted) notice(`Занятие засчитано: +${TEACHER_XP.lesson} XP${finished.course.length ? ', и оно отмечено в уроках курса' : ''}.`);
+        return;
       }
       if (d.save) {
         const turn = state.turns.find(t=>t.id===d.save);

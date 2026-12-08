@@ -122,9 +122,12 @@ async function withServer(check) {
     };
     await check(call);
   } finally {
-    const exited = new Promise((ok) => server.once('exit', ok));
-    server.kill();
-    await exited;
+    // Сервер мог уже упасть (например, порт занят): тогда ждать его выхода нечего
+    if (server.exitCode === null && server.signalCode === null) {
+      const exited = new Promise((ok) => server.once('exit', ok));
+      server.kill();
+      await exited;
+    }
   }
 }
 

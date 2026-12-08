@@ -1,6 +1,6 @@
 import './styles.css';
 
-import { loadState, completeOnboarding, hasSaveError, update } from './core/storage.js';
+import { loadState, completeOnboarding, hasSaveError, onSave, update } from './core/storage.js';
 import { speak, speakSlow } from './core/speech.js';
 import { allVocabIds } from './data/vocab.js';
 import { getText, plainText } from './data/reading.js';
@@ -870,6 +870,13 @@ function start() {
       render();
       return;
     }
+    const footer = document.querySelector('.sidebar-footer');
+    if (footer) footer.innerHTML = sidebarFooter();
+  });
+
+  // Очки и серия внизу панели — сразу после сохранения прогресса: Учительская
+  // засчитывает занятия без перерисовки страницы, и счётчик не должен отставать
+  onSave(() => {
     const footer = document.querySelector('.sidebar-footer');
     if (footer) footer.innerHTML = sidebarFooter();
   });

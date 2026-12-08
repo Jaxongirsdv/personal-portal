@@ -13,6 +13,7 @@
 
 import { isWordCard } from './srs.js';
 import { LESSON_COMPLETE_PERCENT, LESSON_MASTERY_PERCENT, lessonScore } from './lesson-progress.js';
+import { TEACHER_LESSON_KEY, isTeacherLessonRecord } from './teacher-progress.js';
 
 /** Слово выучено при интервале 21 день — та же граница, что в srs.js. */
 const MASTERED_DAYS = 21;
@@ -88,6 +89,20 @@ function mergePhrases(local = {}, remote = {}) {
     const kept = out[key];
     const earlier = phrase.addedAt && (!kept?.addedAt || phrase.addedAt <= kept.addedAt);
     if (!kept || earlier) out[key] = phrase;
+  }
+  return out;
+}
+
+/**
+ * Занятия с учителями: пройденное занятие не может стать непройденным.
+ * Если оно записано на обоих устройствах, остаётся более раннее завершение.
+ */
+function mergeTeacherLessons(local = {}, remote = {}) {
+  const out = {};
+  for (const [key, record] of [...Object.entries(remote), ...Object.entries(local)]) {
+    if (!TEACHER_LESSON_KEY.test(key) || !isTeacherLessonRecord(record)) continue;
+    const kept = out[key];
+    if (!kept || record.at <= kept.at) out[key] = record;
   }
   return out;
 }
@@ -363,6 +378,7 @@ export function mergeState(local, remote, today) {
     milestones: mergeMilestones(local.milestones, remote.milestones),
     cards: mergeCards(local.cards, remote.cards),
     phrases: mergePhrases(local.phrases, remote.phrases),
+    teacherLessons: mergeTeacherLessons(local.teacherLessons, remote.teacherLessons),
     pronunciation: mergePronunciation(local.pronunciation, remote.pronunciation),
     listening: mergeCounters(local.listening, remote.listening, ['attempts', 'perfect']),
     writing: mergeCounters(local.writing, remote.writing, ['checked', 'errorsFound']),

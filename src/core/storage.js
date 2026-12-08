@@ -20,6 +20,8 @@ const DEFAULT_STATE = {
   cards: {},
   /** ключ -> фраза, сохранённая у учителя: { en, ru, from, lesson, topic, addedAt } (см. core/phrases.js) */
   phrases: {},
+  /** номер занятия Учительской -> { at, title, course } — пройденные занятия с учителями (см. core/teacher-progress.js) */
+  teacherLessons: {},
   /** дата (YYYY-MM-DD) -> сколько повторений сделано */
   history: {},
   /** id слова -> { attempts, exact, close } — статистика произношения */
@@ -87,6 +89,7 @@ export function loadState() {
     state.writing = state.writing || { checked: 0, errorsFound: 0 };
     state.milestones = state.milestones || {};
     state.phrases = state.phrases || {};
+    state.teacherLessons = state.teacherLessons || {};
     state.dialogue = state.dialogue || { turns: 0, offlineCompleted: 0, completedScenarios: [] };
     state.b2Practice = state.b2Practice || { speakingDone: 0 };
     state.b2Training = {
@@ -250,6 +253,14 @@ function validateBackup(parsed) {
       || ['en', 'ru'].some((field) => typeof phrase[field] !== 'string' || !phrase[field].trim() || phrase[field].length > 200)
       || ['from', 'topic', 'addedAt'].some((field) => phrase[field] !== undefined && typeof phrase[field] !== 'string')
       || (phrase.lesson !== undefined && phrase.lesson !== null && !Number.isInteger(phrase.lesson))) {
+      throw new Error(`invalid-backup-${name}`);
+    }
+  });
+  assertRecordMap(parsed.teacherLessons, 'teacherLessons', (record, name) => {
+    if (!isRecord(record)
+      || typeof record.at !== 'string' || Number.isNaN(Date.parse(record.at))
+      || (record.title !== undefined && typeof record.title !== 'string')
+      || (record.course !== undefined && (!Array.isArray(record.course) || record.course.some((id) => typeof id !== 'string')))) {
       throw new Error(`invalid-backup-${name}`);
     }
   });

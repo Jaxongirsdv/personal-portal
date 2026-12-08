@@ -86,7 +86,8 @@ export function handleClassroom({ dir, askEnglish, engineName, json, readJson })
             prompt,schema,required:Object.keys(schema) });
           store.finish(id,turn.lease,answer);
           saveBackup();
-          return json(res,200,{status:'done'});
+          // attempt — учитель оценил настоящую попытку (есть заметка): портал засчитает её в XP и серию
+          return json(res,200,{status:'done',attempt:typeof answer.note==='string' && !!answer.note.trim()});
         } catch (error) { store.fail(value.id,turn.lease,error.message); throw error; }
       }
       if (route==='complete') store.complete(value.lesson);

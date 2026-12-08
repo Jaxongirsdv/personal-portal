@@ -42,10 +42,12 @@ export class ClassroomStore {
 
   // Занятия открыты все: к урокам курса их ведёт сам курс портала, разговорные темы выбираются свободно.
   // current — первое непройденное занятие: к нему ведёт «К следующему занятию»
+  // completedAt — когда завершено каждое занятие: по нему портал засчитывает занятия в общий прогресс
   progress() {
-    const completed = this.db.prepare('SELECT lesson FROM completed ORDER BY lesson').all().map(row => row.lesson);
+    const rows = this.db.prepare('SELECT lesson,at FROM completed ORDER BY lesson').all();
+    const completed = rows.map(row => row.lesson);
     const next = LESSONS.find(lesson => !completed.includes(lesson.id));
-    return { current: next?.id ?? LESSONS.length, finished: !next, completed };
+    return { current: next?.id ?? LESSONS.length, finished: !next, completed, completedAt: Object.fromEntries(rows.map(row => [row.lesson, row.at])) };
   }
 
   expire(now = Date.now()) {

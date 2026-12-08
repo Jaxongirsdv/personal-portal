@@ -75,8 +75,51 @@ export function normalizedTimestamp(value) {
   return `${new Date(t).toISOString().slice(0, 19)}.${micro}Z`;
 }
 
+/** Итог команды ИИ-офиса в карточке задачи (см. server/results.js). */
+export const TEAM_TOOL = 'team';
+const NEXT_STATES = new Set(['proposed', 'accepted', 'dismissed']);
+
+function stringList(value, max, each) {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > max || value.some((v) => typeof v !== 'string' || v.length > each)) {
+    fail(400, 'Не удалось распознать итог команды.');
+  }
+  return value;
+}
+
+function validateTeamResult(entry) {
+  validateId(entry.id, 'результата');
+  validateId(entry.project, 'поручения');
+  const text = textField(entry, 'text', 4000);
+  const title = textField(entry, 'title', 240);
+  if (!text || !title) fail(400, 'Не удалось распознать итог команды.');
+  const mode = typeof entry.mode === 'string' && /^[a-z]{1,20}$/.test(entry.mode) ? entry.mode : 'standard';
+  const sources = Number.isInteger(entry.sources) && entry.sources >= 0 ? Math.min(entry.sources, 9999) : 0;
+  let next = null;
+  if (entry.next !== undefined && entry.next !== null) {
+    const n = entry.next;
+    if (typeof n !== 'object' || Array.isArray(n) || !NEXT_STATES.has(n.state)) fail(400, 'Не удалось распознать следующий шаг.');
+    const step = textField(n, 'text', 1000);
+    if (!step) fail(400, 'Не удалось распознать следующий шаг.');
+    next = { text: step, state: n.state };
+    if (n.decidedAt !== undefined) next.decidedAt = normalizedTimestamp(n.decidedAt);
+    if (n.replaced !== undefined) next.replaced = textField(n, 'replaced', 20000);
+  }
+  return {
+    id: entry.id, tool: TEAM_TOOL, project: entry.project, title, text, mode,
+    files: stringList(entry.files, 40, 300), materials: stringList(entry.materials, 12, 240), sources, next,
+  };
+}
+
+/** Проверка итога команды без записи — сервер не делает копию базы ради итога, который не запишется. */
+export function checkTeamResult(entry) {
+  if (!entry || typeof entry !== 'object') fail(400, 'Не удалось распознать итог команды.');
+  return validateTeamResult(entry);
+}
+
 function validateResult(entry) {
   if (!entry || typeof entry !== 'object') fail(400, 'Ожидается результат инструмента.');
+  if (entry.tool === TEAM_TOOL) return validateTeamResult(entry);
   validateId(entry.id, 'результата');
   const summary = textField(entry, 'text', 6000);
   if (typeof entry.tool !== 'string' || !RESULT_TOOLS.has(entry.tool) || !summary) {
@@ -214,6 +257,8 @@ export class CenterStore {
   }
 
   recordResult(taskId, payload) {
+    // Итог команды записывает сам сервер, когда поручение готово, — не страница инструмента
+    if (payload?.tool === TEAM_TOOL) fail(400, 'Не удалось распознать результат инструмента.');
     return this.tx(() => {
       const task = this.find(taskId);
       if (!task) fail(404, 'Сначала сохраните карточку задачи.');
@@ -228,6 +273,51 @@ export class CenterStore {
       this.db.prepare(INSERT.replace('INSERT INTO', 'INSERT OR IGNORE INTO')).run(...COLUMNS.map((c) => task[c]));
       this.db.prepare('UPDATE tasks SET results = ? WHERE id = ?').run(JSON.stringify([...task.results, result]), taskId);
       return result;
+    });
+  }
+
+  /**
+   * Итог команды — результат задачи. Один раз на поручение: повторная запись ничего не меняет.
+   * at — когда поручение завершилось (для прежних поручений), иначе сейчас.
+   * Дату карточки не меняет, как и результаты инструментов: открытая карточка сохраняется без конфликта.
+   */
+  recordTeam(taskId, payload, at = null) {
+    return this.tx(() => {
+      const task = this.find(taskId);
+      if (!task) fail(404, 'Задача не найдена.');
+      const result = validateTeamResult(payload);
+      if (task.results.some((r) => r.id === result.id)) return null;
+      result.at = at ? normalizedTimestamp(at) : timestamp();
+      this.db.prepare(INSERT.replace('INSERT INTO', 'INSERT OR IGNORE INTO')).run(...COLUMNS.map((c) => task[c]));
+      this.db.prepare('UPDATE tasks SET results = ? WHERE id = ?').run(JSON.stringify([...task.results, result]), taskId);
+      return result;
+    });
+  }
+
+  /**
+   * Решение по шагу, который предложил директор: accept — записать его в «Следующий шаг»
+   * карточки (прежний текст остаётся в итоге команды), иначе — отказаться. Возвращает карточку.
+   */
+  decideNext(taskId, resultId, accept) {
+    validateId(resultId, 'результата');
+    if (typeof accept !== 'boolean') fail(400, 'Укажите, принять ли следующий шаг.');
+    return this.tx(() => {
+      const task = this.find(taskId);
+      if (!task) fail(404, 'Задача не найдена.');
+      const results = task.results.map((r) => ({ ...r }));
+      const entry = results.find((r) => r.id === resultId && r.tool === TEAM_TOOL);
+      if (!entry?.next) fail(404, 'У этого итога нет предложенного шага.');
+      if (entry.next.state !== 'proposed') fail(409, 'По этому шагу решение уже принято.');
+      const decidedAt = timestamp();
+      entry.next = { ...entry.next, state: accept ? 'accepted' : 'dismissed', decidedAt };
+      this.db.prepare(INSERT.replace('INSERT INTO', 'INSERT OR IGNORE INTO')).run(...COLUMNS.map((c) => task[c]));
+      if (accept) {
+        const previous = task.next_step.trim();
+        if (previous && previous !== entry.next.text) entry.next.replaced = previous;
+        this.db.prepare('UPDATE tasks SET next_step = ?, updated_at = ? WHERE id = ?').run(entry.next.text, decidedAt, taskId);
+      }
+      this.db.prepare('UPDATE tasks SET results = ? WHERE id = ?').run(JSON.stringify(results), taskId);
+      return this.find(taskId);
     });
   }
 

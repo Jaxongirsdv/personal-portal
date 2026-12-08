@@ -12,6 +12,7 @@ import { esc, speakBtn, shuffle, normalize, plural } from '../core/ui.js';
 import { speak } from '../core/speech.js';
 import { scoreAttempt, VERDICT } from '../core/compare.js';
 import { extensionLessonLinks } from '../core/extensions.js';
+import { teacherLessonFor } from '../core/teacher-progress.js';
 
 /**
  * Экран урока: теория → упражнения → результат.
@@ -146,15 +147,19 @@ function renderLessonHeader(active) {
 
 /**
  * Занятие с учителем на ту же тему: урок «Past Simple» ведёт к Эмме одним щелчком.
- * Учителя есть только на компьютере, поэтому на сайте и на телефоне карточки нет.
+ * Учителя есть только на компьютере, поэтому на сайте и на телефоне кнопок нет.
+ * Пройденное занятие засчитано в курс: отметка о нём приходит с прогрессом и видна везде.
  */
 function renderTeacherLinks() {
   const links = extensionLessonLinks(s.lesson.id);
-  if (!links.length) return '';
-  return `<aside class="lesson-teacher" aria-label="Занятие с учителем">
+  const done = teacherLessonFor(s.lesson.id);
+  if (!links.length && !done) return '';
+  const date = done ? new Date(done.at).toLocaleDateString('ru-RU') : '';
+  return `<aside class="lesson-teacher${done ? ' lesson-teacher--done' : ''}" aria-label="Занятие с учителем">
     <div><div class="dashboard-kicker">ЗАНЯТИЕ С УЧИТЕЛЕМ</div>
-      <strong>${esc(links[0].note || 'Та же тема в разговоре')}</strong></div>
-    <div class="lesson-teacher__actions">${links.map((link, index) => `<button class="btn${index ? ' btn-ghost' : ''}" data-nav="${esc(link.route)}">${index ? '' : `<span aria-hidden="true">${esc(link.icon)}</span> `}${esc(link.label)}</button>`).join('')}</div>
+      <strong>${esc(links[0]?.note || done?.title || 'Та же тема в разговоре')}</strong>
+      ${done ? `<span class="lesson-teacher__done">✓ Пройдено ${esc(date)} — засчитано в курс</span>` : ''}</div>
+    ${links.length ? `<div class="lesson-teacher__actions">${links.map((link, index) => `<button class="btn${index ? ' btn-ghost' : ''}" data-nav="${esc(link.route)}">${index ? '' : `<span aria-hidden="true">${esc(link.icon)}</span> `}${esc(link.label)}</button>`).join('')}</div>` : ''}
   </aside>`;
 }
 

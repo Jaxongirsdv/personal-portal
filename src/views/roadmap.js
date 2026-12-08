@@ -10,6 +10,7 @@ import {
 } from '../core/curriculum-progress.js';
 import { esc, progressBar, plural } from '../core/ui.js';
 import { lessonStage } from '../core/lesson-progress.js';
+import { listTeacherLessons } from '../core/teacher-progress.js';
 
 /** С какого отставания предупреждение перестаёт быть придиркой. */
 const DEBT_THRESHOLD = 15;
@@ -39,6 +40,8 @@ function debtCallout(state) {
 
 export function renderRoadmap() {
   const state = loadState();
+  // Уроки курса, по которым пройдено занятие с учителем: оно засчитано в курс
+  const teacherDone = new Set(listTeacherLessons(state).flatMap((record) => record.course || []));
   const next = nextCurriculumStep(state);
 
   return `
@@ -108,7 +111,7 @@ export function renderRoadmap() {
                       return `
                         <button class="lesson-row${unlocked ? '' : ' lesson-row--locked'}" ${unlocked ? `data-nav="lesson:${esc(lesson.id)}"` : 'disabled'}>
                           <span class="lesson-check${isDone ? ' done' : needsWork ? ' needs-work' : ''}">${isDone ? '✓' : needsWork ? '!' : unlocked ? '→' : '×'}</span>
-                          <span style="flex:1">${esc(lesson.title)}</span>
+                          <span style="flex:1">${esc(lesson.title)}${teacherDone.has(lesson.id) ? ' <span class="lesson-row__teacher" title="Занятие с учителем по этой теме пройдено и засчитано в курс">🧑‍🏫</span>' : ''}</span>
                           <span class="faint">${needsWork ? `${state.lessons[lesson.id].score || 0}% · закрепить` : unlocked ? `${lesson.duration} мин` : 'сначала 80% в предыдущем'}</span>
                         </button>`;
                     })

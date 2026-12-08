@@ -87,9 +87,12 @@ async function withServer(check) {
     });
     await check({ get, start, log });
   } finally {
-    const exited = new Promise((ok) => server.once('exit', ok));
-    server.kill();
-    await exited;
+    // Сервер мог уже упасть (например, порт занят): тогда ждать его выхода нечего
+    if (server.exitCode === null && server.signalCode === null) {
+      const exited = new Promise((ok) => server.once('exit', ok));
+      server.kill();
+      await exited;
+    }
   }
 }
 
@@ -109,17 +112,24 @@ test('прежние поручения стали выполненными за
     const saved = JSON.parse(readFileSync(join(office, '20260101100000-robo.json'), 'utf8'));
     assert.equal(saved.result, OLD[0].result, 'отчёт остаётся в поручении');
 
-    const [copy] = backups();
-    assert.match(copy, /^before-office-tasks-/);
+    const copies = backups();
+    const copy = copies.find((name) => name.startsWith('before-office-tasks-'));
+    assert.ok(copy, 'копия до переноса поручений');
     assert.ok(existsSync(join(data, 'backups', copy, 'center.sqlite3')), 'копия базы задач до переноса');
     const before = JSON.parse(readFileSync(join(data, 'backups', copy, 'projects', '20260101100000-robo.json'), 'utf8'));
     assert.equal(before.taskId, undefined, 'копия поручения — как было до переноса');
     assert.match(log, /новых задач 2/);
+
+    // Отчёты готовых поручений — итоги в карточках задач, тоже с копией базы до записи
+    assert.deepEqual(robot.results.map((r) => [r.tool, r.title, r.next]), [['team', 'Отчёт о роботе', null]]);
+    assert.deepEqual(crm.results.map((r) => [r.id, r.title]), [['20260102120000-redo', 'CRM: итог']], 'упавшее поручение итога не даёт');
+    assert.equal(copies.length, 2);
+    assert.ok(copies.some((name) => name.startsWith('before-team-results-')), 'копия до записи итогов');
   });
   // Второй запуск: переносить нечего — ни новых задач, ни новых копий
   await withServer(async ({ get }) => {
     assert.equal((await get('/api/center/tasks')).length, 2);
-    assert.equal(backups().length, 1);
+    assert.equal(backups().length, 2);
   });
 });
 

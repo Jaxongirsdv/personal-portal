@@ -21,6 +21,7 @@ import {
 } from './analytics.js';
 import { nextCurriculumStep } from './curriculum-progress.js';
 import { examReadiness } from './b2-readiness.js';
+import { listTeacherLessons } from './teacher-progress.js';
 
 /** Предел текста: сводка идёт в задание модели вместе с задачей. */
 export const SUMMARY_LIMIT = 4000;
@@ -106,6 +107,11 @@ export function englishSummary(state = loadState(), today = new Date()) {
   const sounds = hardToPronounce(state);
   if (sounds.length) {
     lines.push(`Трудно произнести (точных попыток из всех): ${sounds.map((w) => `${w.en} (${w.exact} из ${w.attempts})`).join('; ')}.`);
+  }
+
+  const teachers = listTeacherLessons(state);
+  if (teachers.length) {
+    lines.push(`Занятия с учителями: пройдено ${teachers.length}, последние — ${teachers.slice(0, 3).map((t) => `«${t.title || `занятие ${t.lesson}`}»`).join(', ')}.`);
   }
 
   const practice = [];

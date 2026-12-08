@@ -606,6 +606,8 @@ p { margin: 0 0 12px; }
 .progress-explainer span { color: var(--text-dim); font-size: 12px; line-height: 1.45; }
 .error-stat { min-height: 132px; }
 .achievements { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.teacher-lessons { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.teacher-lessons li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
 .achievement { display: flex; align-items: center; gap: 10px; min-height: 82px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-elev); opacity: .55; }
 .achievement.unlocked { opacity: 1; border-color: #e2b19c; box-shadow: 0 8px 20px #473d300c; }
 .achievement__icon { filter: grayscale(1); font-size: 26px; }
@@ -887,7 +889,7 @@ p { margin: 0 0 12px; }
   box-shadow: 0 18px 42px #473d3012;
 }
 .lesson-focus-card h1 { margin: 10px 0 26px; font-size: 31px; }
-/* Занятие с учителем на ту же тему — только на компьютере, где есть учителя */
+/* Занятие с учителем на ту же тему: кнопки — только на компьютере, отметка о пройденном — везде */
 .lesson-teacher {
   display: flex;
   flex-wrap: wrap;
@@ -903,7 +905,10 @@ p { margin: 0 0 12px; }
 }
 .lesson-teacher strong { display: block; margin-top: 4px; }
 .lesson-teacher__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.lesson-teacher__done { display: block; margin-top: 4px; color: var(--green); font-size: 13px; font-weight: 600; }
+.lesson-teacher--done { border-color: color-mix(in srgb, var(--green) 35%, var(--border-soft)); }
 .lesson-complete + .lesson-teacher { max-width: 720px; }
+.lesson-row__teacher { font-size: 14px; }
 .lesson-theory-content { min-height: 180px; font-size: 16px; line-height: 1.7; }
 .lesson-theory-content .theory-block { margin: 0; }
 .lesson-recall {

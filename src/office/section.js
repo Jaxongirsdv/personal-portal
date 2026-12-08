@@ -229,7 +229,7 @@ const MARKUP = `
         </div>
         <div class="card card--still office-result" data-o="result" hidden>
           <div class="office-rhead">
-            <h2>Итоговый результат</h2>
+            <div class="office-rtitle"><h2>Итоговый результат</h2><p class="faint office-intask" data-o="resultTask" hidden>📌 Итог записан в карточку задачи — там же можно принять следующий шаг, который предложил директор.</p></div>
             <div>
               <button class="btn btn-ghost" data-o="copyBtn">Копировать</button>
               <button class="btn btn-ghost" data-o="dlFullBtn" title="Итог и полные отчёты сотрудников и критика">Скачать с приложениями</button>
@@ -867,6 +867,8 @@ function showResult(text) {
   current.result = text;
   // В быстром режиме итог — это и есть единственный отчёт, приложений нет
   $('dlFullBtn').hidden = current.project?.mode === 'quick';
+  // Итог в карточку: у поручения из задачи отчёт становится результатом этой задачи
+  $('resultTask').hidden = !(current.project?.taskId && work);
   const finalMsg = [...current.msgs.values()].find((m) => m.data.kind === 'final');
   finalMsg?.el.remove();
 }

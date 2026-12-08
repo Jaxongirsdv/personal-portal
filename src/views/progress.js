@@ -11,6 +11,7 @@ import {
 } from '../core/analytics.js';
 import { esc, progressBar, plural } from '../core/ui.js';
 import { nextCurriculumStep, levelProgress as curriculumLevelProgress } from '../core/curriculum-progress.js';
+import { listTeacherLessons } from '../core/teacher-progress.js';
 
 /**
  * Экран разбора прогресса.
@@ -229,11 +230,28 @@ function renderWeak(state) {
     </div>`;
 }
 
+/**
+ * Занятия с учителями засчитаны в общий прогресс: список виден и на телефоне,
+ * куда записи приходят с синхронизацией, хотя самих учителей там нет.
+ */
+function renderTeacherLessons(state) {
+  const done = listTeacherLessons(state);
+  if (!done.length) return '';
+  return `
+    <h2>Занятия с учителями</h2>
+    <div class="card">
+      <ul class="teacher-lessons">
+        ${done.map((record) => `<li><strong>${esc(record.title || `Занятие ${record.lesson}`)}</strong>
+          <span class="faint">${esc(new Date(record.at).toLocaleDateString('ru-RU'))}${record.course?.length ? ' · засчитано в курс' : ' · разговорная тема'}</span></li>`).join('')}
+      </ul>
+      <div class="faint mt-4">${plural(done.length, 'занятие', 'занятия', 'занятий')} пройдено. Каждое даёт XP и день в серии.</div>
+    </div>`;
+}
+
 function renderAchievements(state) {
   const lessonCount = Object.keys(state.lessons || {}).length;
   const achievements = [
-    { icon: '🌱', title: 'Первый шаг', text: 'Пройден первый урок', unlocked: lessonCount >= 1 },
-    { icon: '🔥', title: 'Ритм', text: 'Серия из 7 дней', unlocked: state.streak >= 7 },
+    { icon: '🌱', title: 'Первый шаг', text: 'Пройден первый урок', unlocked: lessonCount >= 1 },    { icon: '🔥', title: 'Ритм', text: 'Серия из 7 дней', unlocked: state.streak >= 7 },
     { icon: '⭐', title: 'В потоке', text: 'Заработано 100 XP', unlocked: state.xp >= 100 },
     { icon: '🏁', title: 'Десять уроков', text: 'Пройдено 10 уроков', unlocked: lessonCount >= 10 },
   ];
@@ -262,7 +280,7 @@ export function renderProgress() {
   const tabContent = {
     recommendations: `${renderInsights(state)}${renderDebt(state)}${renderWeak(state)}`,
     skills: `${v.learning && !v.mastered ? `<div class="progress-explainer"><strong>Почему «выучено» пока 0?</strong><span>Слово станет выученным, когда ты уверенно вспомнишь обе стороны и интервалы повторения достигнут 21 дня. ${v.learning} слов уже движутся к этой цели.</span><button class="btn btn-ghost" data-nav="review">Продолжить повторение</button></div>` : ''}${renderSides(state)}${renderGrammar(state)}${renderMistakes(state)}`,
-    history: `${renderActivity(state)}${renderAchievements(state)}${renderLevels(state)}`,
+    history: `${renderActivity(state)}${renderTeacherLessons(state)}${renderAchievements(state)}${renderLevels(state)}`,
   };
 
   return `

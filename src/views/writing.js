@@ -102,7 +102,7 @@ function renderResult() {
   return `
     <div class="card mt-4">
       <div class="row-between mb-4">
-        <h3 style="margin:0">Разбор</h3>
+        <h3 style="margin:0">Разбор Анны</h3>
         <span class="level-code">${esc(level)}</span>
       </div>
 
@@ -206,7 +206,7 @@ export function renderWriting() {
               ${busy ? 'Проверяю…' : 'Проверить'}
             </button>` : ''}
             <button class="btn btn-ghost" data-writing-next ${busy ? 'disabled' : ''}>Другое задание</button>
-            ${canCheck ? `<span class="faint">Проверяет ${esc(providerInfo(activeProvider()).label)}</span>` : ''}`
+            ${canCheck ? `<span class="faint">Проверяет Анна · ${esc(providerInfo(activeProvider()).label)}</span>` : ''}`
       }
     </div>
 

@@ -12,7 +12,8 @@ import { runProject, MODES } from './office.js';
 import { ask, engineName, engineCaps, resetClient, resetCliCheck } from './engine.js';
 import { listFiles } from './files.js';
 import { ASK_MODEL, ASK_MAX_BYTES, askError, askSystem, parseAnswer, mockAnswer } from './ask.js';
-import { planAdoption, taskFromBrief } from './assignments.js';
+import { lastActivity, planAdoption, taskFromBrief } from './assignments.js';
+import { teamResult } from './results.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 3300;
@@ -107,8 +108,10 @@ function startProject(task, allowCode, mode, english, taskId, attached = []) {
       emit({ type: 'error', error: e.message });
       console.error(e);
     })
-    .finally(() => {
+    .finally(async () => {
       save(project);
+      // Итог в карточку до сообщения о готовности: страница сразу видит его в задаче
+      if (project.status === 'done') await resultToTask(project);
       emit({ type: 'status', status: project.status });
       setTimeout(() => live.delete(id), 60_000);
     });
@@ -269,7 +272,54 @@ const PORTAL_MISSING = `<!DOCTYPE html><html lang="ru"><meta charset="utf-8"><ti
 <p>Запустите его командой <code>npm start</code> в папке портала: она сначала соберёт портал.</p>
 </body></html>`;
 
+/**
+ * Итог в карточку: отчёт и файлы готового поручения становятся результатом его задачи, а шаг,
+ * предложенный директором, ждёт подтверждения в карточке. Без задач на компьютере ничего не делает.
+ */
+async function resultToTask(project) {
+  if (!project.taskId || !project.result) return false;
+  try {
+    const tasks = (await getCenter()).tasks;
+    if (!tasks.available() || !tasks.find(project.taskId)) return false;
+    return !!tasks.recordTeam(project.taskId, teamResult(project, listFiles(projectDir(project.id))));
+  } catch (e) {
+    console.error('Итог поручения в карточку задачи:', e.message);
+    return false;
+  }
+}
+
+/**
+ * Прежние готовые поручения тоже получают итог в карточке своей задачи — без предложенного шага:
+ * их отчёты писались до этого. Один раз и с копией базы задач до записи.
+ */
+async function resultsOfEarlierAssignments() {
+  const done = projectIds().map(load).filter((p) => p?.status === 'done' && p.taskId && p.result);
+  if (!done.length) return;
+  const tasks = (await getCenter()).tasks;
+  if (!tasks.available()) return;
+  // Только то, что запишется: иначе непригодный отчёт заставлял бы делать копию при каждом запуске
+  const ready = done.filter((p) => tasks.find(p.taskId)?.results.every((r) => r.id !== p.id)).flatMap((p) => {
+    const entry = { ...teamResult(p, listFiles(projectDir(p.id))), next: null };
+    try { tasks.checkTeam(entry); } catch (e) {
+      console.error(`Итог поручения ${p.id} не подходит для карточки:`, e.message);
+      return [];
+    }
+    // Дата итога — когда команда закончила работу: файл поручения мог меняться и позже
+    return [{ p, entry, finished: new Date(lastActivity(p)).toISOString() }];
+  });
+  if (!ready.length) return;
+  const dir = tasks.backup('before-team-results');
+  let added = 0;
+  for (const { p, entry, finished } of ready) {
+    try {
+      if (tasks.recordTeam(p.taskId, entry, finished)) added++;
+    } catch (e) { console.error(`Итог поручения ${p.id} в карточку:`, e.message); }
+  }
+  console.log(`Итоги прежних поручений записаны в карточки задач: ${added}. Копия базы до записи — ${dir}`);
+}
+
 try { await adoptAssignments(); } catch (e) { console.error('Поручения команды → задачи:', e.message); }
+try { await resultsOfEarlierAssignments(); } catch (e) { console.error('Итоги прежних поручений → карточки:', e.message); }
 
 http.createServer(async (req, res) => {
   if (!isLocalRequest(req)) return json(res, 403, { error: 'AI Office доступен только с этого компьютера' });

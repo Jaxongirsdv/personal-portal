@@ -45,8 +45,8 @@ export function taskFromBrief(brief) {
   return { title: titleFromBrief(brief), status: 'В работе', question: String(brief).slice(0, NOTE_MAX) };
 }
 
-/** Когда поручение работало последний раз. */
-function lastActivity(project) {
+/** Когда поручение работало последний раз (мс): для готового — когда команда закончила. */
+export function lastActivity(project) {
   const times = (project.messages || []).map((m) => m.endedAt || m.startedAt || 0);
   return Math.max(project.createdAt || 0, ...times);
 }

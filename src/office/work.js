@@ -6,10 +6,14 @@
 // поэтому без него этих вкладок нет.
 //
 // Экран строится через DOM и textContent, а не строкой разметки: названия и тексты приходят
-// из личного содержимого и из задач и не должны становиться разметкой.
+// из личного содержимого и из задач и не должны становиться разметкой. Исключение — итог
+// команды: это Markdown отчёта, и его показывает безопасный рендерер офиса (md.js экранирует
+// всё, кроме своей разметки, а ссылки допускает только http и https).
 //
 // Карточки (проект, задача, резервная копия) и просмотр материала — окна <dialog> в body:
 // портал перерисовывает свою страницу при каждом переходе, а открытое окно переживает это.
+
+import { md } from './md.js';
 
 const STATUSES = ['Открыта', 'В работе', 'Готово'];
 const STATUS_CLASS = { 'Открыта': 'open', 'В работе': 'running', 'Готово': 'done' };
@@ -269,6 +273,9 @@ export function createWork(portal, team = { list: () => [], assign: () => {} }) 
         runs && `🤖 ${countLabel(runs, 'поручение', 'поручения', 'поручений')}`].filter(Boolean).join(' · ');
       if (details) body.append(el('small', '', details));
       if (showNextStep && t.next_step?.trim()) body.append(el('span', 'work-row__next', `Дальше — ${t.next_step.trim()}`));
+      if ((t.results || []).some((r) => r.tool === 'team' && r.next?.state === 'proposed')) {
+        body.append(el('span', 'work-row__proposal', '💡 Директор предложил следующий шаг — открой карточку'));
+      }
       row.append(body, el('span', `office-badge ${STATUS_CLASS[t.status] || ''}`, t.status), el('span', 'work-row__arrow', '→'));
       list.append(row);
     }
@@ -609,16 +616,64 @@ export function createWork(portal, team = { list: () => [], assign: () => {} }) 
     };
   }
 
-  function resultHistory(entries) {
+  /**
+   * Итог в карточку: отчёт команды — результат задачи. Видно, к чему пришли, на чём это
+   * основано (источники, приложенные материалы, файлы) и что дальше: шаг, который предложил
+   * директор, ждёт решения — записать его в «Следующий шаг» или отказаться.
+   */
+  function teamResultView(record, date, decide) {
+    const row = el('article', 'work-result work-result--team');
+    row.append(el('strong', '', `🤖 Итог команды: ${record.title}`), el('small', '', date));
+    const brief = el('div', 'work-result__brief office-md');
+    brief.innerHTML = md(String(record.text || ''));
+    row.append(brief);
+    const basis = [
+      record.sources && countLabel(record.sources, 'источник', 'источника', 'источников'),
+      record.materials?.length && `материалы: ${record.materials.join(', ')}`,
+    ].filter(Boolean);
+    if (basis.length) row.append(el('p', 'work-hint', `Основано на: ${basis.join(' · ')}`));
+    const links = el('div', 'work-result__links');
+    const report = el('a', 'btn btn-ghost', 'Открыть отчёт');
+    report.href = portal.routeHash(`office:${record.project}`);
+    report.addEventListener('click', (e) => { if (!closeDialog()) e.preventDefault(); });
+    links.append(report);
+    for (const name of record.files || []) {
+      const file = el('a', 'work-result__file', `📎 ${name}`);
+      file.href = `/api/projects/${encodeURIComponent(record.project)}/files/${name.split('/').map(encodeURIComponent).join('/')}`;
+      file.download = '';
+      links.append(file);
+    }
+    row.append(links);
+    const next = record.next;
+    if (next) {
+      const box = el('div', `work-next work-next--${next.state}`);
+      const label = { proposed: 'Директор предлагает следующий шаг', accepted: '✓ Шаг записан в «Следующий шаг»', dismissed: 'Шаг не принят' }[next.state];
+      box.append(el('strong', '', label), el('p', '', next.text));
+      if (next.replaced) box.append(el('p', 'work-hint', `Прежний «Следующий шаг»: ${next.replaced}`));
+      if (next.state === 'proposed' && decide) {
+        const actions = el('div', 'work-actions');
+        actions.append(
+          button('Записать в карточку', 'btn btn-primary', () => decide(record, true)),
+          button('Не нужно', 'btn btn-ghost', () => decide(record, false)),
+        );
+        box.append(actions);
+      }
+      row.append(box);
+    }
+    return row;
+  }
+
+  function resultHistory(entries, decide = null) {
     const section = el('section', 'work-form-section');
     function display(records) {
       section.replaceChildren();
       section.hidden = !records?.length;
       if (section.hidden) return;
-      section.append(el('h3', '', 'Результаты инструментов'));
+      section.append(el('h3', '', 'Результаты'));
       for (const record of [...records].reverse()) {
-        const row = el('article', 'work-result');
         const date = new Date(record.at).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
+        if (record.tool === 'team') { section.append(teamResultView(record, date, decide)); continue; }
+        const row = el('article', 'work-result');
         row.append(el('strong', '', materials.get(record.tool)?.title || record.tool), el('small', '', date), el('p', '', record.text));
         section.append(row);
       }
@@ -656,7 +711,23 @@ export function createWork(portal, team = { list: () => [], assign: () => {} }) 
     const initial = t.materials ?? (originalId ? [{ material_id: originalId, version: '' }] : []);
     const linked = materialEditor(form, initial, existing?.id);
     if (!existing && !preset) form.elements.project_id.addEventListener('change', () => linked.updateDefault(form.elements.project_id.value));
-    const history = resultHistory(t.results);
+    // Решение по шагу директора сохраняется сразу и меняет только «Следующий шаг»: остальные правки формы остаются
+    const decide = existing ? async (record, accept) => {
+      const field = form.elements.next_step;
+      if (accept && field.value.trim() && field.value.trim() !== record.next.text
+        && !confirm('Заменить «Следующий шаг» в карточке предложением директора?\n\nПрежний текст останется в итоге команды.')) return;
+      try {
+        const updated = await api(`/api/center/tasks/${encodeURIComponent(existing.id)}/next-step`, jsonRequest('POST', { result: record.id, accept }));
+        t.updated_at = updated.updated_at;
+        if (accept) field.value = updated.next_step;
+        history.display(updated.results);
+        const cached = state.tasks.find((row) => row.id === existing.id);
+        if (cached) Object.assign(cached, { next_step: updated.next_step, updated_at: updated.updated_at, results: updated.results });
+        render(); // список за окном: отметка «Директор предложил следующий шаг» уходит сразу
+        notify(accept ? 'Следующий шаг записан в карточку' : 'Предложение директора отклонено');
+      } catch (err) { notify(err.message); }
+    } : null;
+    const history = resultHistory(t.results, decide);
     form.append(history.section);
     if (existing) form.append(assignmentsSection(existing.id));
     if (existing) {

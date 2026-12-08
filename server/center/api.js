@@ -16,7 +16,7 @@ import { materialText } from './attach.js';
 import { hasContent, loadCatalog, loadConfig, loadMaterials } from './content.js';
 import { entries, filePath, getFile, kind, MAX_FILE, preview, putFile, sha256 } from './library.js';
 import { createModules } from './modules.js';
-import { CenterStore, ID, RequestError } from './store.js';
+import { CenterStore, ID, RequestError, checkTeamResult } from './store.js';
 
 // Общий скрипт тренажёров: страницы инструментов подключают его по /static/tool-results.js
 const STATIC_DIR = join(dirname(fileURLToPath(import.meta.url)), 'static');
@@ -160,6 +160,11 @@ export function createCenter({ contentDir, dataDir, json, readJson, ollama, fetc
     if ((m = /^tasks\/([^/]+)\/results$/.exec(route)) && req.method === 'POST' && ID.test(m[1])) {
       return json(res, 200, s.recordResult(m[1], await object(req)));
     }
+    // Следующий шаг, предложенный директором: принять (в «Следующий шаг» карточки) или отказаться
+    if ((m = /^tasks\/([^/]+)\/next-step$/.exec(route)) && req.method === 'POST' && ID.test(m[1])) {
+      const { result, accept } = await object(req);
+      return json(res, 200, s.decideNext(m[1], result, accept));
+    }
     throw new RequestError(404, 'Адрес не найден.');
   }
 
@@ -225,6 +230,10 @@ export function createCenter({ contentDir, dataDir, json, readJson, ollama, fetc
     find: (id) => (available() && typeof id === 'string' && ID.test(id) ? openStore().find(id) : null),
     create: (fields) => openStore().save(fields),
     adopt: (items) => openStore().adopt(items),
+    /** Итог команды — в результаты задачи (server/results.js). null — уже записан. */
+    recordTeam: (taskId, entry, at) => openStore().recordTeam(taskId, entry, at),
+    /** Проверить итог без записи: RequestError, если карточка его не примет. */
+    checkTeam: (entry) => checkTeamResult(entry),
     /**
      * Материалы задачи для поручения: [{ id, title, text, documents }]. Только связанные с задачей
      * и только с отметкой «можно отправлять в Claude» — иначе RequestError, и поручение не начнётся.

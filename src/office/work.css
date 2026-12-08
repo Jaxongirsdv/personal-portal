@@ -83,6 +83,18 @@ button.work-link:hover { border-color: var(--accent); color: var(--accent); }
 .work-result:first-of-type { border-top: 0; }
 .work-result small { margin-left: 8px; color: var(--text-faint); }
 .work-result p { margin: 4px 0 0; color: var(--text-dim); font-size: 14px; white-space: pre-wrap; }
+/* Итог команды: короткий итог, на чём основан, отчёт и файлы, предложенный следующий шаг */
+.work-result--team .work-result__brief { max-height: 16em; margin-top: 4px; overflow: auto; color: var(--text); font-size: 14px; line-height: 1.5; }
+.work-result__brief p { white-space: normal; color: var(--text); }
+.work-result__brief > :first-child { margin-top: 0; }
+.work-result__brief h1, .work-result__brief h2, .work-result__brief h3, .work-result__brief h4 { margin: 10px 0 4px; font-size: 14.5px; }
+.work-result__links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
+.work-result__file { color: var(--accent); font-size: 13px; overflow-wrap: anywhere; }
+.work-next { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--bg-elev); }
+.work-next--proposed { border-color: var(--accent); }
+.work-next p { color: var(--text); }
+.work-next .work-actions { margin-top: 8px; }
+.work-row__proposal { color: var(--accent); font-size: 13px; }
 .work-errors p { margin: 10px 0 6px; }
 
 .work-dialog--viewer { width: min(1180px, calc(100vw - 32px)); height: calc(100vh - 48px); overflow: hidden; }

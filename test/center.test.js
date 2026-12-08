@@ -400,7 +400,7 @@ test('HTTP: без содержимого центра раздел недост
 });
 
 test('сервер портала отдаёт центр из CENTER_DIR', async () => {
-  const PORT = 3380 + Math.floor(Math.random() * 9);
+  const PORT = 3350 + Math.floor(Math.random() * 9);
   const server = spawn(process.execPath, ['server.js'], {
     cwd: join(dirname(fileURLToPath(import.meta.url)), '..', 'server'),
     env: {
@@ -420,8 +420,11 @@ test('сервер портала отдаёт центр из CENTER_DIR', asyn
     const foreign = await fetch(`${base}/api/center/tasks`, { headers: { Origin: 'https://evil.example' } });
     assert.equal(foreign.status, 403);
   } finally {
-    const exited = new Promise((ok) => server.once('exit', ok));
-    server.kill();
-    await exited;
+    // Сервер мог уже упасть (например, порт занят): тогда ждать его выхода нечего
+    if (server.exitCode === null && server.signalCode === null) {
+      const exited = new Promise((ok) => server.once('exit', ok));
+      server.kill();
+      await exited;
+    }
   }
 });

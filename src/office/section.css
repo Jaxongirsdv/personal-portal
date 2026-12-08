@@ -140,6 +140,8 @@
 .office-rhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--border-soft); }
 .office-rhead h2 { margin: 0; font-size: 19px; }
 .office-rhead div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.office-rhead .office-rtitle { display: block; }
+.office-intask { margin: 4px 0 0; font-size: 13px; }
 
 /* Markdown ответов */
 .office-md { font-size: 15px; line-height: 1.6; overflow-wrap: anywhere; }
