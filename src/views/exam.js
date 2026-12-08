@@ -2,7 +2,7 @@ import { loadState } from '../core/storage.js';
 import { b2Sprint, B2_EXAM_DATE } from '../core/b2-sprint.js';
 import { B2_SKILLS, diagnosticReport } from '../core/b2-diagnostic.js';
 import { skillTrainingSummary } from '../core/b2-training.js';
-import { b2DailyFocus, examReadiness, skillName } from '../core/b2-readiness.js';
+import { b2DailyFocus, examProfile, examReadiness, skillName } from '../core/b2-readiness.js';
 import { B2_OBJECTIVE_PARTS } from '../data/b2-multilevel.js';
 import { B2_WRITING_PARTS } from '../data/b2-writing.js';
 import { foundationSupportFor } from '../core/program-bridge.js';
@@ -24,13 +24,47 @@ function context() {
   const done = B2_SKILLS.filter((skill) => completed[skill]).length;
   const report = done === B2_SKILLS.length ? diagnosticReport(scores) : null;
   const readiness = examReadiness(state);
+  const profile = examProfile(state);
   const dailyFocus = b2DailyFocus(state);
   const examDate = new Date(`${B2_EXAM_DATE}T00:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
-  return { state, sprint, completed, scores, done, report, readiness, dailyFocus, examDate };
+  return { state, sprint, completed, scores, done, report, readiness, profile, dailyFocus, examDate };
 }
 
-function hero(sprint, examDate, title, text) {
-  return `<header class="exam-hero"><div><div class="dashboard-kicker">ЭКЗАМЕНАЦИОННАЯ ПРОГРАММА</div><h1>${esc(title)}</h1><p>${esc(text)}</p></div><div class="exam-countdown"><strong>${sprint.examPassed ? '—' : sprint.daysLeft}</strong><span>${sprint.examPassed ? 'цикл завершён' : `дней до ${examDate}`}</span></div></header>`;
+/**
+ * Шапка программы. До экзамена справа обратный отсчёт; после даты экзамена
+ * прочерк «цикл завершён» ничего не говорил — вместо него показываем,
+ * сколько навыков уже держат уровень B2.
+ */
+function hero({ sprint, examDate, profile }, title, text) {
+  const side = sprint.examPassed
+    ? `<strong>${profile.confirmed}<small>/${profile.total}</small></strong><span>навыков на B2</span>`
+    : `<strong>${sprint.daysLeft}</strong><span>дней до ${esc(examDate)}</span>`;
+  return `<header class="exam-hero"><div><div class="dashboard-kicker">ЭКЗАМЕНАЦИОННАЯ ПРОГРАММА</div><h1>${esc(title)}</h1><p>${esc(text)}</p></div><div class="exam-countdown">${side}</div></header>`;
+}
+
+/** Отчёт по навыкам: уровень каждого навыка отдельно, без общего среднего. */
+function skillReport(profile) {
+  const verdict = profile.passed
+    ? 'B2 подтверждён по всем навыкам'
+    : profile.measured ? 'B2 пока не подтверждён' : 'Пока нет результатов';
+  const note = !profile.measured
+    ? 'Пройди хотя бы одну часть любого навыка — здесь появится его уровень.'
+    : profile.passed
+      ? 'Каждый навык прошёл все части и набрал не меньше 70%.'
+      : `${profile.strongest ? `Сильная сторона — ${profile.strongest.name.toLowerCase()}. ` : ''}Следующий шаг — ${profile.weakest.name.toLowerCase()}.`;
+  return `<section class="skill-report card">
+    <div class="skill-report__head">
+      <div><div class="dashboard-kicker">РЕЗУЛЬТАТ ПРОВЕРКИ · CEFR</div><h2>${verdict}</h2><p>${esc(note)}</p></div>
+      ${profile.passed ? '' : `<button class="btn btn-primary" data-nav="${esc(profile.weakest.route)}">Тренировать: ${esc(profile.weakest.name)}</button>`}
+    </div>
+    <div class="skill-report__rows">${profile.skills.map((item) => `<button class="skill-report__row" data-nav="${esc(item.route)}">
+      <span class="skill-report__name">${esc(item.name)}</span>
+      <span class="skill-report__bar">${progressBar(item.level ? item.score : 0, item.level === 'B2')}</span>
+      <span class="skill-report__meta">${item.completed}/${item.total} частей${item.level ? ` · ${item.score}%` : ''}</span>
+      <strong class="skill-report__level skill-report__level--${item.level === 'B2' ? 'ok' : item.level ? 'low' : 'none'}">${item.level ? esc(item.level) : '—'}</strong>
+    </button>`).join('')}</div>
+    <p class="faint skill-report__disclaimer">Внутренняя оценка портала по тренировочным заданиям, не официальный сертификат. Письмо и говорение оцениваются самопроверкой.</p>
+  </section>`;
 }
 
 function baseBridge() {
@@ -49,7 +83,7 @@ function diagnosticCard({ done, report }) {
 
 function fullMockCard(readiness) {
   const completed = Object.values(readiness.skills).reduce((sum, item) => sum + item.completed, 0);
-  return `<section class="exam-full-mock card"><div><div class="dashboard-kicker">ПОЛНАЯ РЕПЕТИЦИЯ</div><h2>Письменный блок и Speaking</h2><p class="faint">Чтение, аудирование и письмо идут под лимитом 2:45. Говорение записывается отдельно.</p></div><div class="exam-diagnostic__progress"><strong>${readiness.ready ? `${readiness.overall}%` : `${completed}/14`}</strong>${progressBar(readiness.ready ? readiness.overall : (completed / 14) * 100, readiness.ready)}</div><button class="btn" data-nav="b2-full-mock">Открыть пробник</button></section>`;
+  return `<section class="exam-full-mock card"><div><div class="dashboard-kicker">ПОЛНАЯ РЕПЕТИЦИЯ</div><h2>Письменный блок и Speaking</h2><p class="faint">Чтение, аудирование и письмо идут под лимитом 2:45. Говорение записывается отдельно.</p></div><div class="exam-diagnostic__progress"><strong>${completed}/14</strong>${progressBar((completed / 14) * 100, readiness.ready)}</div><button class="btn" data-nav="b2-full-mock">Открыть пробник</button></section>`;
 }
 
 function skillCard(state, completed, scores, skill) {
@@ -72,7 +106,7 @@ export function renderExam() {
   const data = context();
   const { sprint, readiness, dailyFocus, examDate } = data;
   const next = readiness.focus;
-  return `${hero(sprint, examDate, 'Сегодня в подготовке B2', 'Только экзаменационный формат, время и четыре навыка. Уроки базы сюда не смешиваются.')}
+  return `${hero(data, 'Сегодня в подготовке B2', 'Только экзаменационный формат, время и четыре навыка. Уроки базы сюда не смешиваются.')}
     <section class="exam-today exam-today--adaptive"><div class="exam-today__date">СЕГОДНЯ · ${esc(skillName(dailyFocus.skill))}</div><div><span>${dailyFocus.kind === 'repair' ? 'СНАЧАЛА ИСПРАВЬ ПРОБЕЛ' : dailyFocus.kind === 'coverage' ? 'ЗАКРОЙ ФОРМАТ' : 'УКРЕПИ РЕЗУЛЬТАТ'}</span><h2>${esc(dailyFocus.title)}</h2><p>${esc(dailyFocus.text)}</p></div><button class="btn btn-primary" data-nav="${esc(dailyFocus.route)}">${esc(dailyFocus.action)}</button></section>
     ${next.route === dailyFocus.route ? '' : `<section class="exam-focus card"><div><div class="dashboard-kicker">АДАПТИВНЫЙ СЛЕДУЮЩИЙ ШАГ</div><h2>${readiness.ready ? `Укрепить: ${esc(skillName(next.skill))}` : `Продолжить: ${esc(skillName(next.skill))}`}</h2><p class="faint">${readiness.ready ? `Сейчас это самый слабый навык: ${next.score}%.` : `Завершено ${next.completed} из ${next.total} обязательных частей.`}</p></div><button class="btn" data-nav="${next.route}">Начать тренировку</button></section>`}
     <div class="exam-home-links mt-4"><button class="card" data-nav="exam-skills"><span>01</span><strong>Навыки</strong><small>Чтение, аудирование, письмо, говорение</small></button><button class="card" data-nav="exam-mocks"><span>02</span><strong>Пробники</strong><small>Диагностика и полная репетиция</small></button><button class="card" data-nav="exam-readiness"><span>03</span><strong>Готовность</strong><small>Результат и слабейший навык</small></button></div>
@@ -80,8 +114,9 @@ export function renderExam() {
 }
 
 export function renderExamSkills() {
-  const { state, sprint, completed, scores, examDate } = context();
-  return `${hero(sprint, examDate, 'Экзаменационные навыки', 'Тренируй каждый навык в полном формате. Только эти результаты формируют карту готовности.')}
+  const data = context();
+  const { state, completed, scores } = data;
+  return `${hero(data, 'Экзаменационные навыки', 'Тренируй каждый навык в полном формате. Только эти результаты формируют карту готовности.')}
     <div class="dashboard-section-head"><div><div class="dashboard-kicker">ЧЕТЫРЕ НАВЫКА</div><h2>Тренировать по отдельности</h2></div><span>последняя попытка</span></div>
     <div class="exam-skills">${B2_SKILLS.map((skill) => skillCard(state, completed, scores, skill)).join('')}</div>
     <section class="exam-mode-note mt-6"><strong>Здесь учитываются только экзаменационные тренировки.</strong><span>Обычное чтение, письмо и аудирование из программы «База» не закрывают эти части.</span></section>
@@ -90,7 +125,7 @@ export function renderExamSkills() {
 
 export function renderExamMocks() {
   const data = context();
-  return `${hero(data.sprint, data.examDate, 'Пробники B2', 'Диагностика определяет стартовый фокус. Полная репетиция проверяет темп и устойчивость под временем.')}${diagnosticCard(data)}${fullMockCard(data.readiness)}<p class="faint mt-4">Диагностика короче полного формата. Для оценки готовности используй полную репетицию.</p>`;
+  return `${hero(data, 'Пробники B2', 'Диагностика определяет стартовый фокус. Полная репетиция проверяет темп и устойчивость под временем.')}${diagnosticCard(data)}${fullMockCard(data.readiness)}<p class="faint mt-4">Диагностика короче полного формата. Для оценки готовности используй полную репетицию.</p>`;
 }
 
 function weakAttempts(state) {
@@ -109,18 +144,16 @@ function weakAttempts(state) {
 }
 
 export function renderExamErrors() {
-  const { state, sprint, examDate } = context();
+  const data = context();
+  const { state } = data;
   const weak = weakAttempts(state);
   const weakest = weak[0];
-  return `${hero(sprint, examDate, 'Экзаменационные ошибки', 'Здесь собраны только слабые части экзаменационных тренировок. Ошибки словаря и уроков остаются в программе «База».')}
+  return `${hero(data, 'Экзаменационные ошибки', 'Здесь собраны только слабые части экзаменационных тренировок. Ошибки словаря и уроков остаются в программе «База».')}
     ${weak.length ? `<div class="exam-error-list">${weak.map((item) => `<article class="card"><div><span>${esc(skillName(item.skill))}</span><h2>${esc(item.title)}</h2><p>Последний результат ниже порога 70%.</p></div><strong>${item.score}%</strong><button class="btn btn-primary" data-nav="${item.route}">Повторить часть</button></article>`).join('')}</div>${focusedBaseBridge(weakest.skill)}` : `<section class="empty card"><div class="empty-icon">✓</div><h2>Слабые части пока не найдены</h2><p>Пройди диагностику или одну из экзаменационных тренировок — результаты ниже 70% появятся здесь.</p><button class="btn btn-primary mt-4" data-nav="exam-mocks">Открыть пробники</button></section>`}`;
 }
 
 export function renderExamReadiness() {
-  const { readiness, sprint, examDate } = context();
-  const complete = Object.values(readiness.skills).reduce((sum, item) => sum + item.completed, 0);
-  return `${hero(sprint, examDate, 'Готовность к B2', 'Карта показывает покрытие формата и последний результат по каждому навыку, отдельно от общего учебного прогресса.')}
-    <section class="readiness-summary card"><div><div class="dashboard-kicker">ПОКРЫТИЕ ФОРМАТА</div><h2>${readiness.ready ? `${readiness.overall}% · все части пройдены` : `${complete} из 14 частей завершено`}</h2><p>${readiness.ready ? `Текущий главный фокус — ${esc(skillName(readiness.focus.skill))}.` : `Следующий обязательный раздел — ${esc(skillName(readiness.focus.skill))}.`}</p></div><button class="btn btn-primary" data-nav="${readiness.focus.route}">${readiness.ready ? 'Укрепить слабый навык' : 'Продолжить подготовку'}</button></section>
-    <div class="exam-readiness-grid mt-4">${Object.entries(readiness.skills).map(([skill, item]) => `<article class="card"><div class="row-between"><span class="level-code">${esc(skillName(skill))}</span><strong>${item.score}%</strong></div><h2>${item.completed}/${item.total} частей</h2>${progressBar((item.completed / item.total) * 100, item.completed === item.total)}<button class="btn mt-4" data-nav="${item.route}">Открыть: ${esc(skillName(skill))}</button></article>`).join('')}</div>
-    <p class="faint mt-4">Проценты являются тренировочной самооценкой и не заменяют официальный результат экзамена.</p>`;
+  const data = context();
+  return `${hero(data, 'Готовность к B2', 'Уровень по каждому навыку отдельно: B2 подтверждается, только если его держат все четыре.')}
+    ${skillReport(data.profile)}`;
 }

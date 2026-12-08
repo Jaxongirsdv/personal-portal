@@ -373,6 +373,23 @@ p { margin: 0 0 12px; }
 .exam-countdown { min-width:150px; padding:18px; border:1px solid #ffffff35; border-radius:var(--radius); background:#ffffff12; text-align:center; }
 .exam-countdown strong, .exam-countdown span { display:block; }
 .exam-countdown strong { font-size:42px; line-height:1; }
+.exam-countdown strong small { font-size:20px; opacity:.7; }
+/* Отчёт по навыкам: уровень каждого навыка отдельной строкой */
+.skill-report { display:grid; gap:var(--space-3); }
+.skill-report__head { display:flex; align-items:flex-start; justify-content:space-between; gap:var(--space-3); }
+.skill-report__head h2 { margin:4px 0 6px; }
+.skill-report__head p { margin:0; color:var(--text-dim); }
+.skill-report__rows { display:grid; gap:6px; }
+.skill-report__row { display:grid; grid-template-columns:150px minmax(0,1fr) 130px 64px; align-items:center; gap:var(--space-3); padding:12px 14px; border:1px solid var(--border-soft); border-radius:var(--radius-sm); background:var(--bg); color:var(--text); text-align:left; }
+.skill-report__row:hover { border-color:var(--accent); }
+.skill-report__name { font-weight:700; }
+.skill-report__bar .progress { margin:0; }
+.skill-report__meta { color:var(--text-faint); font-size:12px; }
+.skill-report__level { justify-self:end; padding:3px 10px; border-radius:999px; font-size:13px; }
+.skill-report__level--ok { background:var(--green-soft); color:var(--green-text); }
+.skill-report__level--low { background:var(--amber-soft); color:var(--amber-text); }
+.skill-report__level--none { color:var(--text-faint); }
+.skill-report__disclaimer { margin:0; font-size:12px; }
 .exam-countdown span { margin-top:6px; color:#d5e4dd; font-size:11px; }
 .exam-diagnostic { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,.35fr) auto; align-items:center; gap:22px; border-color:var(--green); }
 .exam-diagnostic h2 { margin:4px 0 4px; }
@@ -1372,6 +1389,10 @@ table.theory tr:last-child td { border-bottom: none; }
   .next-step { grid-template-columns: 1fr; padding: 22px; }
   .skill-cards { grid-template-columns: 1fr; }
   .level-ribbon { grid-template-columns:repeat(3, minmax(0,1fr)); }
+  .skill-report__head { flex-direction:column; }
+  .skill-report__row { grid-template-columns:minmax(0,1fr) auto; gap:6px 12px; }
+  .skill-report__bar { grid-column:1 / -1; grid-row:2; }
+  .skill-report__meta { grid-column:1; grid-row:3; }
   .goal-strip { grid-template-columns: minmax(0,1fr) auto; }
   .goal-strip__bar { grid-column: 1 / -1; grid-row: 2; }
   .next-step__side { flex-direction: row; justify-content: flex-start; }

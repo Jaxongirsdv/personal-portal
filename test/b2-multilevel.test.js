@@ -100,3 +100,26 @@ test('ежедневный фокус B2 закрывает формат, ког
   assert.equal(focus.kind, 'coverage');
   assert.equal(focus.skill, 'Reading');
 });
+
+test('профиль B2: сильное чтение не перекрывает слабое говорение', async () => {
+  const { examProfile, EXAM_SKILLS } = await import('../src/core/b2-readiness.js');
+  const full = (skill, score) => Object.fromEntries(EXAM_SKILLS[skill].parts.map((part) => [part.id, { score, lastScore: score }]));
+  const state = { b2Training: { Reading: full('Reading', 100), Listening: full('Listening', 90), Writing: full('Writing', 80), Speaking: full('Speaking', 40) } };
+  const profile = examProfile(state);
+
+  assert.equal(profile.passed, false);
+  assert.equal(profile.confirmed, 3);
+  assert.equal(profile.weakest.skill, 'Speaking');
+  assert.equal(profile.skills.find((item) => item.skill === 'Speaking').level, 'ниже B1');
+
+  state.b2Training.Speaking = full('Speaking', 75);
+  assert.equal(examProfile(state).passed, true);
+});
+
+test('профиль B2: без попыток навык не оценён, а не «ниже B1»', async () => {
+  const { examProfile } = await import('../src/core/b2-readiness.js');
+  const profile = examProfile({});
+  assert.equal(profile.measured, 0);
+  assert.ok(profile.skills.every((item) => item.level === null));
+  assert.equal(profile.strongest, null);
+});
