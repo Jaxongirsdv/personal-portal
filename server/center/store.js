@@ -128,6 +128,9 @@ export class CenterStore {
     if (!columns.has('materials')) db.exec('ALTER TABLE tasks ADD COLUMN materials TEXT');
     if (!columns.has('results')) db.exec("ALTER TABLE tasks ADD COLUMN results TEXT NOT NULL DEFAULT '[]'");
     db.exec('CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)');
+    // Материалы, текст которых можно отправлять в Claude вместе с поручением команде.
+    // Нет строки — нельзя: так по умолчанию для каждого материала
+    db.exec('CREATE TABLE IF NOT EXISTS material_cloud (material TEXT PRIMARY KEY, allowed_at TEXT NOT NULL)');
     initLibrary(db);
     db.prepare("INSERT OR IGNORE INTO settings VALUES ('sample_created_at', ?)").run(timestamp());
   }
@@ -293,6 +296,20 @@ export class CenterStore {
       }
       return added;
     });
+  }
+
+  /** Материалы с отметкой «можно отправлять в Claude». */
+  cloudAllowed() {
+    return this.db.prepare('SELECT material FROM material_cloud ORDER BY material').all().map((r) => r.material);
+  }
+
+  /** Ставит или снимает отметку «можно отправлять в Claude». */
+  setCloud(material, allowed) {
+    validateId(material, 'материала');
+    if (typeof allowed !== 'boolean') fail(400, 'Укажите, можно ли отправлять материал в Claude.');
+    if (allowed) this.db.prepare('INSERT OR IGNORE INTO material_cloud VALUES (?, ?)').run(material, timestamp());
+    else this.db.prepare('DELETE FROM material_cloud WHERE material = ?').run(material);
+    return this.cloudAllowed();
   }
 
   /** Копия базы целиком (VACUUM INTO) — перед переносом данных. */

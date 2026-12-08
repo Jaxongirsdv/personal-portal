@@ -18,6 +18,8 @@ const DEFAULT_STATE = {
   milestones: {},
   /** id слова -> карточка SRS (см. core/srs.js) */
   cards: {},
+  /** ключ -> фраза, сохранённая у учителя: { en, ru, from, lesson, topic, addedAt } (см. core/phrases.js) */
+  phrases: {},
   /** дата (YYYY-MM-DD) -> сколько повторений сделано */
   history: {},
   /** id слова -> { attempts, exact, close } — статистика произношения */
@@ -84,6 +86,7 @@ export function loadState() {
     state.audioTexts = state.audioTexts || {};
     state.writing = state.writing || { checked: 0, errorsFound: 0 };
     state.milestones = state.milestones || {};
+    state.phrases = state.phrases || {};
     state.dialogue = state.dialogue || { turns: 0, offlineCompleted: 0, completedScenarios: [] };
     state.b2Practice = state.b2Practice || { speakingDone: 0 };
     state.b2Training = {
@@ -240,6 +243,14 @@ function validateBackup(parsed) {
       if (card[field] !== undefined && card[field] !== null && typeof card[field] !== 'string') {
         throw new Error(`invalid-backup-${name}`);
       }
+    }
+  });
+  assertRecordMap(parsed.phrases, 'phrases', (phrase, name) => {
+    if (!isRecord(phrase)
+      || ['en', 'ru'].some((field) => typeof phrase[field] !== 'string' || !phrase[field].trim() || phrase[field].length > 200)
+      || ['from', 'topic', 'addedAt'].some((field) => phrase[field] !== undefined && typeof phrase[field] !== 'string')
+      || (phrase.lesson !== undefined && phrase.lesson !== null && !Number.isInteger(phrase.lesson))) {
+      throw new Error(`invalid-backup-${name}`);
     }
   });
   assertRecordMap(parsed.history, 'history', (count, name) => {

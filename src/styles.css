@@ -1047,6 +1047,10 @@ table.theory tr:last-child td { border-bottom: none; }
 .vocab-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin-bottom: 12px; }
 .vocab-toolbar .theme-select { min-width: 160px; }
 .vocab-statuses { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.vocab-mine { margin-bottom: 16px; padding: 12px 14px; border: 1px solid var(--border-soft); border-radius: 14px; background: var(--bg-elev); }
+.vocab-mine > summary { cursor: pointer; font-weight: 700; }
+.vocab-mine > p { margin: 6px 0 10px; }
+.vocab-mine .word-card:last-child { margin-bottom: 0; }
 .vocab-controls { display: grid; grid-template-columns: repeat(3, minmax(140px, 1fr)) auto; align-items: end; gap: 10px; margin-bottom: 20px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-elev); }
 .vocab-controls label { display: flex; flex-direction: column; gap: 5px; }
 .vocab-controls label > span { color: var(--text-faint); font-size: 10px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; }

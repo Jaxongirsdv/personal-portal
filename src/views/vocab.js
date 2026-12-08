@@ -2,7 +2,8 @@ import { VOCAB } from '../data/vocab.js';
 import { wordProgress } from '../core/srs.js';
 import { esc, speakBtn } from '../core/ui.js';
 import { unlockedVocabIds } from '../data/curriculum.js';
-import { loadState } from '../core/storage.js';
+import { loadState, today } from '../core/storage.js';
+import { listPhrases, phraseSource } from '../core/phrases.js';
 
 let filter = 'all';
 let query = '';
@@ -98,6 +99,47 @@ function wordPercent(p) {
   return Math.min(99, Math.round((intervals[0] / 21 + intervals[1] / 21) * 50));
 }
 
+/**
+ * Мои фразы с занятий: то, что сохранено кнопкой «На повторение» у учителей.
+ * У фразы нет уровня и темы курса, поэтому при таких фильтрах блок скрыт;
+ * поиск и фильтр по состоянию действуют как для слов.
+ */
+function phraseFlags(p, t) {
+  const mastered = !!p.card && p.card.interval >= 21;
+  return { started: !!p.card, mastered, due: !!p.card && p.card.due <= t };
+}
+
+function renderPhrases(q) {
+  if (level !== 'all' || topic !== 'all') return '';
+  const t = today();
+  const rows = listPhrases().filter((p) => {
+    const f = phraseFlags(p, t);
+    if (filter === 'learning' && (!f.started || f.mastered)) return false;
+    if (filter === 'mastered' && !f.mastered) return false;
+    if (filter === 'due' && !f.due) return false;
+    return !q || p.en.toLowerCase().includes(q) || p.ru.toLowerCase().includes(q);
+  });
+  if (!rows.length) return '';
+  const status = (card) => {
+    if (!card) return '<span class="word-status new" title="ещё не повторяли">новая</span>';
+    if (card.interval >= 21) return '<span class="word-status mastered" title="выучено">✓</span>';
+    return `<span class="word-status learning" title="${card.due <= t ? 'пора повторить' : 'в изучении'}">${card.due <= t ? 'сегодня' : `${card.interval || 0}д`}</span>`;
+  };
+  return `<details class="vocab-mine" open>
+    <summary>💬 Мои фразы с занятий · ${rows.length}</summary>
+    <p class="faint">Сохранены у учителей кнопкой «На повторение» и повторяются в «Практике» вместе со словами.</p>
+    ${rows.map((p) => `<div class="word-card">
+        ${speakBtn(p.en)}
+        <div style="flex:1;min-width:0">
+          <div class="word-en">${esc(p.en)}</div>
+          <div class="word-ru">${esc(p.ru)}</div>
+          <div class="faint">${esc(phraseSource(p))}</div>
+        </div>
+        ${status(p.card)}
+      </div>`).join('')}
+  </details>`;
+}
+
 export function renderVocab() {
   const q = query.trim().toLowerCase();
   const unlocked = new Set(unlockedVocabIds(loadState().lessons));
@@ -130,6 +172,14 @@ export function renderVocab() {
     out.due += due ? 1 : 0;
     return out;
   }, { learning: 0, mastered: 0, due: 0 });
+  // Фразы с занятий входят в те же счётчики: фильтр по состоянию действует и на них.
+  const t = today();
+  for (const p of listPhrases()) {
+    const f = phraseFlags(p, t);
+    counts.learning += f.started && !f.mastered ? 1 : 0;
+    counts.mastered += f.mastered ? 1 : 0;
+    counts.due += f.due ? 1 : 0;
+  }
   const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   page = Math.min(page, pageCount);
   const visible = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -159,6 +209,8 @@ export function renderVocab() {
       <button class="chip${filter === 'mastered' ? ' active' : ''}" data-filter="mastered">Выучено · ${counts.mastered}</button>
       <button class="chip${filter === 'due' ? ' active' : ''}" data-filter="due">К повторению · ${counts.due}</button>
     </div>
+
+    ${renderPhrases(q)}
 
     <div class="vocab-controls">
       <label><span>Уровень</span><select class="theme-select" data-vocab-control="level">

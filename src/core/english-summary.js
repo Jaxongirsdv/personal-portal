@@ -9,7 +9,7 @@
 
 import { loadState } from './storage.js';
 import { VOCAB_BY_ID } from '../data/vocab.js';
-import { isGrammarCard, parseCardId } from './srs.js';
+import { isWordCard, parseCardId } from './srs.js';
 import {
   activity,
   grammarProgress,
@@ -32,7 +32,7 @@ const wordLine = (w) => `${w.en} — ${w.ru}`;
 export function hardWords(state, limit = 10) {
   const lapses = new Map();
   for (const [id, card] of Object.entries(state.cards || {})) {
-    if (isGrammarCard(id) || !(card?.lapses > 0)) continue;
+    if (!isWordCard(id) || !(card?.lapses > 0)) continue;
     const { wordId } = parseCardId(id);
     if (!word(wordId)) continue;
     lapses.set(wordId, (lapses.get(wordId) || 0) + card.lapses);

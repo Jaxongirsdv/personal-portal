@@ -2,7 +2,7 @@
 // задачи, материалы, импортированные файлы и модули. Экран рисует сам офис (src/office/work.js).
 //
 //   /center                 — старый адрес экрана центра, ведёт во вкладку «Задачи» офиса
-//   /api/center/…           — состояние, каталог, задачи, результаты, резервная копия
+//   /api/center/…           — состояние, каталог, задачи, результаты, резервная копия, отметки «в Claude»
 //   /api/library/…          — импортированные файлы материалов
 //   /api/modules/…          — действия встроенных модулей (Fieldnote, Астра, ИИ-чат, практика B1)
 //   /tools/…                — страницы и файлы материалов из папки содержимого
@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { materialText } from './attach.js';
 import { hasContent, loadCatalog, loadConfig, loadMaterials } from './content.js';
 import { entries, filePath, getFile, kind, MAX_FILE, preview, putFile, sha256 } from './library.js';
 import { createModules } from './modules.js';
@@ -133,7 +134,13 @@ export function createCenter({ contentDir, dataDir, json, readJson, ollama, fetc
     let m;
     if (req.method === 'GET' && route === 'catalog') {
       const c = config();
-      return json(res, 200, { projects: loadCatalog(content, c), legacy: c.legacy });
+      return json(res, 200, { projects: loadCatalog(content, c), legacy: c.legacy, cloud: s.cloudAllowed() });
+    }
+    // Отметка «можно отправлять в Claude» у материала: без неё его текст не уходит с компьютера
+    if (req.method === 'POST' && route === 'cloud') {
+      const { material, allowed } = await object(req);
+      if (!materialIds().has(material)) throw new RequestError(404, 'Материал не найден.');
+      return json(res, 200, { cloud: s.setCloud(material, allowed) });
     }
     if (req.method === 'GET' && route === 'tasks') return json(res, 200, s.list());
     if (req.method === 'GET' && route === 'backup') {
@@ -218,6 +225,29 @@ export function createCenter({ contentDir, dataDir, json, readJson, ollama, fetc
     find: (id) => (available() && typeof id === 'string' && ID.test(id) ? openStore().find(id) : null),
     create: (fields) => openStore().save(fields),
     adopt: (items) => openStore().adopt(items),
+    /**
+     * Материалы задачи для поручения: [{ id, title, text, documents }]. Только связанные с задачей
+     * и только с отметкой «можно отправлять в Claude» — иначе RequestError, и поручение не начнётся.
+     */
+    attachments(taskId, ids) {
+      if (!Array.isArray(ids) || ids.length > 12 || ids.some((id) => typeof id !== 'string' || !ID.test(id))) {
+        throw new RequestError(400, 'Проверьте список материалов: не больше 12.');
+      }
+      if (!ids.length) return [];
+      const task = handle.tasks.find(taskId);
+      if (!task) throw new RequestError(400, 'Задача не найдена: материалы прикладываются к поручению из карточки задачи.');
+      const linked = new Set((task.materials || []).map((r) => r.material_id).filter(Boolean));
+      const allowed = new Set(openStore().cloudAllowed());
+      const catalog = new Map(loadMaterials(content).map((m) => [m.id, m]));
+      return [...new Set(ids)].map((id) => {
+        const material = catalog.get(id);
+        if (!material || !linked.has(id)) throw new RequestError(400, 'Можно приложить только материалы этой задачи.');
+        if (!allowed.has(id)) {
+          throw new RequestError(400, `Материал «${material.title}» не отмечен «можно отправлять в Claude», поэтому его текст остаётся на компьютере.`);
+        }
+        return materialText({ material, assets: join(content, 'assets'), db: openStore().db });
+      });
+    },
     backup(label) {
       // Время в имени папки — местное, как в именах копий «Учительской»
       const now = new Date();

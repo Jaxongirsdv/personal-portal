@@ -87,6 +87,8 @@ export function createWork(portal, team = { list: () => [], assign: () => {} }) 
   const state = { projects: [], tasks: [], legacy: new Map(), area: '', status: '', ready: false, loading: null, error: '' };
   const materials = new Map(); // id материала → материал
   const owners = new Map(); // id материала → проект каталога
+  // Материалы с отметкой «можно отправлять в Claude»: только их текст можно приложить к поручению
+  const cloud = new Set();
   let view = { tab: 'tasks', query: '', assignments: [] };
 
   const project = (id) => owners.get(id);
@@ -172,6 +174,8 @@ export function createWork(portal, team = { list: () => [], assign: () => {} }) 
         const projects = catalog?.projects;
         if (!Array.isArray(projects) || !Array.isArray(tasks)) throw new Error('Сервер вернул неожиданные данные.');
         state.legacy = new Map(Object.entries(catalog.legacy || {}));
+        cloud.clear();
+        for (const id of Array.isArray(catalog.cloud) ? catalog.cloud : []) cloud.add(id);
         materials.clear();
         owners.clear();
         for (const p of projects) {
@@ -421,6 +425,7 @@ export function createWork(portal, team = { list: () => [], assign: () => {} }) 
         text.append(el('strong', '', m.title));
         if (m.status) text.append(el('small', '', m.status));
         if (m.summary) text.append(el('p', '', m.summary));
+        if (!m.portal) text.append(cloudToggle(m));
         row.append(text, button(m.portal ? 'Открыть раздел портала' : 'Открыть', 'btn', () => openMaterial(m)));
         block.append(row);
       }
@@ -428,6 +433,39 @@ export function createWork(portal, team = { list: () => [], assign: () => {} }) 
     }
     const tasks = state.tasks.filter((t) => belongsTo(t, p));
     appendList(content, 'Задачи проекта', tasks.length, listTasks(tasks));
+  }
+
+  // ---------- Отметка «можно отправлять в Claude» ----------
+
+  /**
+   * Ставит или снимает отметку. Включение — осознанный шаг: текст материала уйдёт в облако
+   * Anthropic, когда его приложат к поручению. Возвращает, стоит ли отметка теперь.
+   */
+  async function setCloud(m, allowed) {
+    if (allowed && !confirm(`Разрешить отправлять текст материала «${m.title}» в Claude?\n\nОн уйдёт в облако Anthropic, только когда ты приложишь материал к поручению команде. Снять отметку можно в любой момент.`)) {
+      return cloud.has(m.id);
+    }
+    const answer = await api('/api/center/cloud', jsonRequest('POST', { material: m.id, allowed }));
+    cloud.clear();
+    for (const id of answer.cloud || []) cloud.add(id);
+    notify(allowed ? 'Материал можно прикладывать к поручениям' : 'Материал остаётся только на компьютере');
+    return cloud.has(m.id);
+  }
+
+  function cloudToggle(m) {
+    const label = el('label', 'work-cloud');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = cloud.has(m.id);
+    label.append(box, el('span', '', 'можно отправлять в Claude'));
+    label.title = 'Без отметки текст материала не уходит с компьютера, даже если приложить его к поручению.';
+    box.addEventListener('change', async () => {
+      box.disabled = true;
+      try { box.checked = await setCloud(m, box.checked); }
+      catch (err) { box.checked = cloud.has(m.id); notify(err.message); }
+      finally { box.disabled = false; }
+    });
+    return label;
   }
 
   // ---------- Карточка задачи ----------
@@ -965,6 +1003,13 @@ export function createWork(portal, team = { list: () => [], assign: () => {} }) 
     /** Тихо сверить задачи с сервером: поручение без карточки создало новую задачу. */
     refreshTasks,
     taskTitle: (id) => state.tasks.find((t) => t.id === id)?.title || '',
+    /** Материалы каталога, связанные с задачей: [{ id, title, allowed }] — для поручения команде. */
+    materialsFor(task) {
+      const ids = [...new Set((task?.materials || []).map((r) => r.material_id).filter((id) => materials.has(id)))];
+      return ids.map((id) => ({ id, title: materials.get(id).title, allowed: cloud.has(id) }));
+    },
+    /** Поставить отметку «можно отправлять в Claude» (с подтверждением). */
+    allowCloud: (id) => (materials.has(id) ? setCloud(materials.get(id), true) : Promise.resolve(false)),
     /** Открыть карточку задачи (из поручения команды). */
     async openTask(id) {
       if (!state.ready) await load();

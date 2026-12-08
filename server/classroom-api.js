@@ -17,6 +17,10 @@ const system = [
   'Если есть полезное выражение для повторения, дай его в phrase по-английски и meaning по-русски. Иначе оба поля пустые.',
 ].join(' ');
 
+// Фразы, которые пора повторить, присылает страница: общий словарь живёт в браузере
+const dueList = value => Array.isArray(value)
+  ? value.filter(item => typeof item === 'string' && item.trim()).slice(0,8).map(item => item.trim().slice(0,120)) : [];
+
 export function handleClassroom({ dir, askEnglish, engineName, json, readJson }) {
   mkdirSync(dir,{recursive:true});
   const store = new ClassroomStore(join(dir,'school.sqlite'));
@@ -49,7 +53,9 @@ export function handleClassroom({ dir, askEnglish, engineName, json, readJson })
         res.setHeader('Content-Disposition','attachment; filename="english-classroom-backup.json"');
         return json(res,200,exportDiary(store.db));
       }
-      if (req.method !== 'POST' || !['message','complete','cards','review','restore','bookmark'].includes(route)) throw problem(404,'Раздел не найден.');
+      // Фразы для повторения живут в общем словаре портала (браузер), поэтому
+      // прежних адресов «Моего словаря» (cards, review) больше нет
+      if (req.method !== 'POST' || !['message','complete','restore','bookmark'].includes(route)) throw problem(404,'Раздел не найден.');
       const {value,tooBig} = await readJson(req,route==='restore'?20*1024*1024:32*1024);
       if (tooBig) throw problem(413,'Слишком большой запрос.');
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw problem(400,'Нужны данные в формате JSON.');
@@ -73,7 +79,7 @@ export function handleClassroom({ dir, askEnglish, engineName, json, readJson })
             startingMessage:opening(teacher,lesson).reply, book:BOOKS[book].title, unit:lesson[book],
             source:context || 'Текст разворота недоступен. Известны только тема и ссылка на страницу.',
             learnerBookmark:state.bookmarks[book], ownHistory:store.history(teacher,id), sharedLearningNotes:state.journal.slice(0,8),
-            dueVocabulary:state.cards.filter(c => c.stage<3 && c.due<=Date.now()).slice(0,8).map(c=>c.phrase),
+            dueVocabulary:dueList(value.due),
             mode, latestLearnerMessage:input,
           });
           const answer = await askEnglish({ system:system+' Твоя роль — '+TEACHERS[teacher].name+'. '+TEACHERS[teacher].brief,
@@ -84,8 +90,6 @@ export function handleClassroom({ dir, askEnglish, engineName, json, readJson })
         } catch (error) { store.fail(value.id,turn.lease,error.message); throw error; }
       }
       if (route==='complete') store.complete(value.lesson);
-      if (route==='cards') store.addCard(value.turnId);
-      if (route==='review') store.review(value.id,value.remembered);
       if (route==='bookmark') store.setBookmark(value.lesson,value.book,value.label);
       if (route==='restore') mergeDiary(store.db,value);
       saveBackup();

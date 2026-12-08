@@ -67,14 +67,30 @@ for (const id of projectIds()) {
 // Сводка прогресса английского от портала: только текст и не длиннее этого
 const ENGLISH_LIMIT = 6000;
 
-function startProject(task, allowCode, mode, english, taskId) {
+/**
+ * Материалы задачи — в папку поручения: materials/01-<материал>.md. Команда получает их текст
+ * в задании, а у кого есть файлы, может прочитать и целиком. В проекте остаётся только список.
+ */
+function writeMaterials(workdir, attached) {
+  if (!attached.length) return [];
+  mkdirSync(join(workdir, 'materials'), { recursive: true });
+  return attached.map((m, i) => {
+    const file = `materials/${String(i + 1).padStart(2, '0')}-${m.id}.md`;
+    writeFileSync(join(workdir, file), m.text, 'utf8');
+    return { id: m.id, title: m.title, file, chars: m.text.length };
+  });
+}
+
+function startProject(task, allowCode, mode, english, taskId, attached = []) {
   const id = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 6);
-  const project = {
-    id, task, mode, allowCode, ...(english ? { english } : {}), ...(taskId ? { taskId } : {}),
-    createdAt: Date.now(), status: 'running', messages: [], result: null,
-  };
   const workdir = projectDir(id);
   mkdirSync(workdir, { recursive: true });
+  const materials = writeMaterials(workdir, attached);
+  const project = {
+    id, task, mode, allowCode, ...(english ? { english } : {}), ...(taskId ? { taskId } : {}),
+    ...(materials.length ? { materials } : {}),
+    createdAt: Date.now(), status: 'running', messages: [], result: null,
+  };
   const entry = { project, listeners: new Set(), events: [], abort: new AbortController() };
   live.set(id, entry);
   const emit = (ev) => {
@@ -298,13 +314,22 @@ http.createServer(async (req, res) => {
       return json(res, 200, list);
     }
     if (p === '/api/projects' && req.method === 'POST') {
-      const { task, allowCode, mode, english, taskId } = await body(req);
+      const { task, allowCode, mode, english, taskId, materials = [] } = await body(req);
       if (typeof task !== 'string' || !task.trim()) return json(res, 400, { error: 'Пустая задача' });
       if (!(await engineName())) return json(res, 400, { error: 'Нет доступа к Claude: войдите в Claude Code или добавьте ключ API.' });
       const summary = typeof english === 'string' ? english.trim().slice(0, ENGLISH_LIMIT) : '';
       let link;
-      try { link = await taskForAssignment(task.trim(), taskId); } catch (e) { return json(res, e.status || 500, { error: e.message }); }
-      return json(res, 200, startProject(task.trim(), allowCode !== false, Object.hasOwn(MODES, mode) ? mode : 'standard', summary, link));
+      let attached = [];
+      try {
+        // Материалы — только из карточки задачи и только с отметкой «можно отправлять в Claude»:
+        // иначе поручение не начинается, и текст материала не уходит с компьютера
+        if (!Array.isArray(materials) || (materials.length && !taskId)) {
+          return json(res, 400, { error: 'Материалы прикладываются к поручению из карточки задачи.' });
+        }
+        if (materials.length) attached = (await getCenter()).tasks.attachments(taskId, materials);
+        link = await taskForAssignment(task.trim(), taskId);
+      } catch (e) { return json(res, e.status || 500, { error: e.message }); }
+      return json(res, 200, startProject(task.trim(), allowCode !== false, Object.hasOwn(MODES, mode) ? mode : 'standard', summary, link, attached));
     }
     let m;
     if ((m = p.match(/^\/api\/projects\/([\w-]+)$/))) {

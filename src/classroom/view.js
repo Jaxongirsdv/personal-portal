@@ -1,5 +1,6 @@
 import { esc } from '../core/ui.js';
-import { loadState } from '../core/storage.js';
+import { loadState, today } from '../core/storage.js';
+import { hasPhrase, listPhrases, phraseSource } from '../core/phrases.js';
 import { isLessonUnlocked } from '../core/curriculum-progress.js';
 import { findLesson } from '../data/curriculum.js';
 import { BOOKS, COURSE_LESSONS, TEACHERS, TOPICS, getLesson, opening, suggestedTopic } from './course.js';
@@ -19,7 +20,6 @@ function sayButtons(id) {
 function transcript(state, lesson, t, supportsAudio) {
   const initial = opening(state.teacher,lesson);
   const messages = [`<article class="cl-bubble"><b>${t.name}</b><p>${esc(initial.reply)}</p>${supportsAudio && initial.spoken ? sayButtons('opening') : ''}</article>`];
-  const saved = new Set(state.cards.map(c=>c.phrase.toLowerCase()));
   for (const turn of state.turns) {
     messages.push(`<article class="cl-bubble cl-own"><b>Ты${turn.mode==='voice'?' · голос':''}</b><p>${esc(turn.input)}</p></article>`);
     if (turn.status==='pending') {
@@ -27,10 +27,10 @@ function transcript(state, lesson, t, supportsAudio) {
     } else if (turn.status==='failed') {
       messages.push(`<div class="cl-error" role="alert"><p>${esc(turn.error)}</p><button data-retry="${esc(turn.id)}">Повторить эту реплику</button></div>`);
     } else {
-      const canSave = turn.phrase && turn.meaning;
+      const canSave = turn.phrase && turn.meaning, saved = canSave && hasPhrase(turn.phrase);
       messages.push(`<article class="cl-bubble"><b>${t.name}</b><p>${esc(turn.reply)}</p>
         ${supportsAudio && turn.spoken ? sayButtons(turn.id) : ''}
-        ${canSave ? `<button class="cl-link" data-save="${esc(turn.id)}" ${saved.has(turn.phrase.toLowerCase())?'disabled':''}>${saved.has(turn.phrase.toLowerCase())?'В словаре':'На повторение'} · ${esc(turn.phrase)}</button>` : ''}
+        ${canSave ? `<button class="cl-link" data-save="${esc(turn.id)}" ${saved?'disabled':''}>${saved?'В словаре':'На повторение'} · ${esc(turn.phrase)}</button>` : ''}
       </article>`);
     }
   }
@@ -53,14 +53,23 @@ function bookView(state, lesson, ui) {
   </section>`;
 }
 
-function diaryView(state, ui) {
-  const due = state.cards.filter(c=>c.stage<3 && c.due<=Date.now());
-  const first = due[0];
-  return `<section class="cl-panel"><h2>Повторение</h2>
-    ${first ? `<strong lang="en">${esc(first.phrase)}</strong><div class="cl-actions">
-      ${ui.reveal===first.id ? `<p>${esc(first.meaning)}</p><button data-review="yes" data-card="${first.id}">Вспомнил</button><button data-review="no" data-card="${first.id}">Повторить завтра</button>` : `<button data-reveal="${first.id}">Проверить себя</button>`}</div>` : state.cards.length ? '<p>На сегодня всё. Дата следующего повторения указана в словаре.</p>' : '<p>Нажми «На повторение» под ответом учителя, чтобы вспомнить фразу завтра.</p>'}
-    ${state.cards.length ? `<details data-details="words"><summary>Мой словарь · ${state.cards.length}</summary><ul>${state.cards.map(c=>`<li><b>${esc(c.phrase)}</b> — ${esc(c.meaning)} <small>${c.stage>=3?'освоено':new Date(c.due).toLocaleDateString('ru-RU')}</small></li>`).join('')}</ul></details>` : ''}
-  </section>
+/**
+ * Один словарь: фразы с занятий лежат в общем словаре портала и повторяются
+ * в «Практике» вместе со словами — на компьютере и на телефоне.
+ */
+function wordsView() {
+  const own = listPhrases(), t = today();
+  const waiting = own.filter(p => !p.card || p.card.due <= t).length;
+  return `<section class="cl-panel"><h2>Мой словарь</h2>
+    ${own.length ? `<p>${waiting ? `Ждут повторения: <b>${waiting}</b> из ${own.length}.` : `Все ${own.length} на сегодня повторены.`} Фразы повторяются в «Практике» вместе со словами, в том числе на телефоне.</p>
+      <div class="cl-actions"><button type="button" data-nav="review">Повторить в «Практике»</button></div>
+      <details data-details="words"><summary>Фразы с занятий · ${own.length}</summary><ul>${own.map(p=>`<li><b lang="en">${esc(p.en)}</b> — ${esc(p.ru)} <small>${esc(phraseSource(p))} · ${!p.card?'новая':p.card.interval>=21?'освоено':new Date(p.card.due+'T00:00:00').toLocaleDateString('ru-RU')}</small></li>`).join('')}</ul></details>`
+      : '<p>Нажми «На повторение» под ответом учителя: фраза попадёт в общий словарь и в «Практику».</p>'}
+  </section>`;
+}
+
+function diaryView(state) {
+  return `${wordsView()}
   <section class="cl-panel"><h2>Дневник</h2>
     ${state.journal.length?`<ul>${state.journal.slice(0,4).map(n=>`<li><small>Урок ${n.lesson} · ${esc(TEACHERS[n.teacher]?.name)}</small><br>${esc(n.note)}</li>`).join('')}</ul>`:'<p>Здесь появятся результаты твоих ответов.</p>'}
     <details data-details="backup"><summary>Резервная копия</summary>
@@ -131,6 +140,6 @@ export function renderClassroom(state, ui) {
       </section>
     </div><aside class="cl-side">
       ${plan(state,lesson)}
-      ${bookView(state,lesson,ui)}${diaryView(state,ui)}
+      ${bookView(state,lesson,ui)}${diaryView(state)}
     </aside></div>`;
 }

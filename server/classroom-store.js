@@ -12,12 +12,6 @@ function transaction(db, fn) {
   catch (error) { db.exec('ROLLBACK'); throw error; }
 }
 
-const afterDays = (time, days) => {
-  const date = new Date(time);
-  date.setDate(date.getDate() + days);
-  date.setHours(0, 0, 0, 0);
-  return date.getTime();
-};
 const fields = 'id,teacher,lesson,input,mode,status,reply,spoken,note,phrase,meaning,error,created';
 const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
@@ -39,6 +33,7 @@ export class ClassroomStore {
       CREATE TABLE IF NOT EXISTS completed (lesson INTEGER PRIMARY KEY, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS bookmarks (lesson INTEGER NOT NULL, book TEXT NOT NULL, label TEXT NOT NULL,
         PRIMARY KEY(lesson,book));
+      -- прежний «Мой словарь»: теперь фразы живут в общем словаре портала, а таблица — его копия
       CREATE TABLE IF NOT EXISTS cards (id INTEGER PRIMARY KEY, phrase TEXT COLLATE NOCASE UNIQUE NOT NULL,
         meaning TEXT NOT NULL, lesson INTEGER NOT NULL, stage INTEGER NOT NULL DEFAULT 0,
         due INTEGER NOT NULL, added INTEGER NOT NULL);
@@ -131,24 +126,5 @@ export class ClassroomStore {
       .run(lesson,book,text);
   }
 
-  addCard(id, now = Date.now()) {
-    if (typeof id !== 'string') throw problem(400, 'Выбери фразу преподавателя.');
-    const t = this.db.prepare("SELECT lesson,phrase,meaning FROM turns WHERE id=? AND status='done'").get(id);
-    if (!t?.phrase || !t.meaning) throw problem(400, 'В ответе нет фразы для повторения.');
-    this.db.prepare('INSERT INTO cards(phrase,meaning,lesson,due,added) VALUES(?,?,?,?,?) ON CONFLICT(phrase) DO NOTHING')
-      .run(t.phrase,t.meaning,t.lesson,afterDays(now,1),now);
-  }
-
-  review(id, remembered, now = Date.now()) {
-    if (!Number.isSafeInteger(id) || typeof remembered !== 'boolean') throw problem(400, 'Неверная карточка или результат.');
-    return transaction(this.db, () => {
-      const card = this.db.prepare('SELECT * FROM cards WHERE id=?').get(id);
-      if (!card) throw problem(404, 'Карточка не найдена.');
-      if (card.due > now || card.stage >= 3) return;
-      const stage = remembered ? card.stage + 1 : 0;
-      const due = afterDays(now, [1, 6, 23, 0][stage]);
-      this.db.prepare('UPDATE cards SET stage=?,due=? WHERE id=?').run(stage,due,id);
-    });
-  }
   close() { this.db.close(); }
 }

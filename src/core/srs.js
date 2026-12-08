@@ -197,6 +197,49 @@ export function grammarStats(itemIds) {
   return { total: itemIds.length, started, mastered, untouched: itemIds.length - started };
 }
 
+/* ---------- Мои фразы ---------- */
+
+/**
+ * Фразы, сохранённые у учителей «Учительской». Текст живёт в state.phrases
+ * (см. core/phrases.js), а интервалы — здесь, в общих карточках, под своим
+ * префиксом. Общее хранилище даёт им SM-2 и синхронизацию через gist:
+ * фраза, сохранённая у Эммы на компьютере, приходит в «Практику» на телефоне.
+ */
+const PHRASE_PREFIX = 'p::';
+
+export function phraseCardId(key) {
+  return PHRASE_PREFIX + key;
+}
+
+export function isPhraseCard(id) {
+  return String(id).startsWith(PHRASE_PREFIX);
+}
+
+export function phraseKeyFromCard(id) {
+  return String(id).slice(PHRASE_PREFIX.length);
+}
+
+/** Карточка слова — не фраза грамматики и не сохранённая фраза. */
+export function isWordCard(id) {
+  return !isGrammarCard(id) && !isPhraseCard(id);
+}
+
+/** Сохранённые фразы, которые пора повторить. */
+export function duePhraseKeys() {
+  const state = loadState();
+  const t = today();
+  return Object.keys(state.phrases || {}).filter((key) => {
+    const card = state.cards[phraseCardId(key)];
+    return card && card.due <= t;
+  });
+}
+
+/** Сохранённые фразы, ещё ни разу не повторённые. */
+export function newPhraseKeys() {
+  const state = loadState();
+  return Object.keys(state.phrases || {}).filter((key) => !state.cards[phraseCardId(key)]);
+}
+
 /** Состояние слова по обеим сторонам. */
 export function wordProgress(wordId) {
   const state = loadState();

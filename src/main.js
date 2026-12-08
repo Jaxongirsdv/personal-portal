@@ -4,7 +4,7 @@ import { loadState, completeOnboarding, hasSaveError, update } from './core/stor
 import { speak, speakSlow } from './core/speech.js';
 import { allVocabIds } from './data/vocab.js';
 import { getText, plainText } from './data/reading.js';
-import { dueCardIds } from './core/srs.js';
+import { dueCardIds, duePhraseKeys } from './core/srs.js';
 import { initAutoSync, syncStatus, isEnabled as autoSyncEnabled } from './core/autosync.js';
 
 import { setFilter, setQuery, setVocabControl, setVocabPage } from './views/vocab.js';
@@ -182,7 +182,8 @@ function render() {
   );
   const activeApp = appForRoute(route.name);
   document.title = `${appById(activeApp).label} — Личный портал`;
-  const due = dueCardIds(allVocabIds()).length;
+  // Значок «Практики»: слова и фразы с занятий, которые пора повторить
+  const due = dueCardIds(allVocabIds()).length + duePhraseKeys().length;
   const activeProgram = programForRoute(route.name, state.settings.activeProgram);
   const pageTop = `${activeApp === 'english' ? renderEnglishNav({ routeName: route.name, activeProgram, due }) : ''}${
     hasSaveError() ? `<div class="storage-warning" role="alert">

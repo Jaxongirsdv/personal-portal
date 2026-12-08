@@ -16,11 +16,17 @@ import {
   grammarCardId,
   isGrammarCard,
   grammarItemId,
+  duePhraseKeys,
+  newPhraseKeys,
+  phraseCardId,
+  isPhraseCard,
+  phraseKeyFromCard,
   getCard,
   GRADE,
   DIRECTION,
 } from '../core/srs.js';
 import { loadState, update, addXp, touchStudyDay } from '../core/storage.js';
+import { getPhrase, phraseSource } from '../core/phrases.js';
 import { esc, speakBtn, shuffle, plural, normalize } from '../core/ui.js';
 import { speak } from '../core/speech.js';
 import { scoreAttempt, VERDICT } from '../core/compare.js';
@@ -74,11 +80,17 @@ function reviewPool(mode = 'normal') {
         .map(([id]) => id)
     : dueCardIds(allVocabIds());
   const grammar = unlockedGrammarIds(state.lessons);
-  const dueGrammar = mode === 'mistakes' ? [] : dueGrammarIds(grammar).map(grammarCardId);
+  const dueGrammar = mode === 'mistakes' ? [] : [
+    ...dueGrammarIds(grammar).map(grammarCardId),
+    // Фразы, сохранённые у учителей, повторяются вместе с фразами грамматики
+    ...duePhraseKeys().map(phraseCardId),
+  ];
   const freshProd = shuffle(newProductionIds(unlocked)).map((w) => cardId(w, DIRECTION.PROD));
   const freshGrammar = shuffle(newGrammarIds(grammar)).map(grammarCardId);
   const freshRec = shuffle(newRecognitionIds(unlocked)).map((w) => cardId(w, DIRECTION.REC));
-  const candidates = mode === 'mistakes' ? [] : [...freshProd, ...freshGrammar, ...freshRec];
+  // Свою фразу ученик выбрал сам на занятии, поэтому среди новых она первая
+  const freshOwn = shuffle(newPhraseKeys()).map(phraseCardId);
+  const candidates = mode === 'mistakes' ? [] : [...freshOwn, ...freshProd, ...freshGrammar, ...freshRec];
   const budget = mode === 'mistakes' ? 0 : newCardBudget({
     dueCount: due.length + dueGrammar.length,
     dailyGoal: state.settings.dailyGoal,
@@ -271,7 +283,7 @@ function ensurePrepared() {
   if (!q || !q.queue.length) return;
   const key = q.queue[0];
 
-  if (isGrammarCard(key)) {
+  if (isSentenceCard(key)) {
     const item = currentGrammar();
     // Молодую фразу собираем из готовых слов: набирать целое предложение
     // с телефона — работа, которая проверяет терпение, а не грамматику
@@ -285,10 +297,23 @@ function ensurePrepared() {
   if (word) q.options = translationChoices(word, VOCAB, 4);
 }
 
-/** Текущая фраза, если впереди очереди стоит карточка грамматики. */
+/**
+ * Фраза целиком: грамматика урока или фраза, сохранённая у учителя.
+ * Тренируются они одинаково — русский смысл → английская фраза.
+ */
+function isSentenceCard(id) {
+  return isGrammarCard(id) || isPhraseCard(id);
+}
+
+/** Текущая фраза, если впереди очереди стоит карточка фразы. */
 function currentGrammar() {
-  if (!q || !q.queue.length || !isGrammarCard(q.queue[0])) return null;
-  return getGrammarItem(grammarItemId(q.queue[0]));
+  if (!q || !q.queue.length || !isSentenceCard(q.queue[0])) return null;
+  const id = q.queue[0];
+  if (isPhraseCard(id)) {
+    const phrase = getPhrase(phraseKeyFromCard(id));
+    return phrase && { en: phrase.en, ru: phrase.ru, hint: '', source: phraseSource(phrase) };
+  }
+  return getGrammarItem(grammarItemId(id));
 }
 
 /**
@@ -315,7 +340,7 @@ function renderGrammar() {
     <div class="progress mb-4"><div class="progress-bar" style="width:${progress}%"></div></div>
 
     <div class="row mb-4" style="justify-content:center">
-      <span class="word-status learning">📐 построй фразу</span>
+      <span class="word-status learning">${item.source ? '💬 фраза с занятия' : '📐 построй фразу'}</span>
     </div>
 
     <div class="flashcard">
@@ -330,7 +355,7 @@ function renderGrammar() {
           ? `<div class="flash-ru" style="color:var(--text);font-size:20px">
                ${esc(item.en)} ${speakBtn(item.en)}
              </div>
-             <div class="faint">из урока «${esc(item.lessonTitle)}» · ${esc(item.levelCode)}</div>`
+             <div class="faint">${item.source ? esc(item.source) : `из урока «${esc(item.lessonTitle)}» · ${esc(item.levelCode)}`}</div>`
           : '<div class="dim" style="padding:14px 0">Ответ откроется после попытки</div>'
       }
     </div>
@@ -386,7 +411,7 @@ export function renderReview() {
   if (q.setup) return renderReviewSetup();
   if (q.queue.length === 0) return renderEmpty();
   ensurePrepared();
-  if (isGrammarCard(q.queue[0])) return renderGrammar();
+  if (isSentenceCard(q.queue[0])) return renderGrammar();
 
   const { wordId, direction } = parseCardId(q.queue[0]);
   const w = getWord(wordId);
@@ -630,14 +655,14 @@ function gradeRow(grades) {
  * её за узнавание слова, и «показать ответ» снова открыл бы ответ даром.
  */
 function currentDirection() {
-  if (!q || !q.queue.length || isGrammarCard(q.queue[0])) return null;
+  if (!q || !q.queue.length || isSentenceCard(q.queue[0])) return null;
   return parseCardId(q.queue[0]).direction;
 }
 
 /** Что именно надо воспроизвести, если карточка этого требует. */
 function expectedAnswer() {
   if (!q || !q.queue.length) return null;
-  if (isGrammarCard(q.queue[0])) return currentGrammar()?.en ?? null;
+  if (isSentenceCard(q.queue[0])) return currentGrammar()?.en ?? null;
   if (currentDirection() !== DIRECTION.PROD) return null;
   return getWord(parseCardId(q.queue[0]).wordId)?.en ?? null;
 }
@@ -650,7 +675,7 @@ function reveal(verdict, heard = '', { spoken = false } = {}) {
   q.status = 'idle';
   q.error = null;
 
-  const sample = isGrammarCard(q.queue[0])
+  const sample = isSentenceCard(q.queue[0])
     ? currentGrammar()?.en
     : getWord(parseCardId(q.queue[0]).wordId)?.en;
   if (sample && loadState().settings.autoSpeak) speak(sample);
@@ -670,7 +695,7 @@ export function syncTyped(value) {
  */
 export function handlePick(value) {
   if (!q || !q.queue.length || q.revealed) return false;
-  if (isGrammarCard(q.queue[0]) || currentDirection() !== DIRECTION.REC) return false;
+  if (isSentenceCard(q.queue[0]) || currentDirection() !== DIRECTION.REC) return false;
 
   const w = getWord(parseCardId(q.queue[0]).wordId);
   if (!w || !q.options?.includes(value)) return false;

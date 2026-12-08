@@ -11,12 +11,13 @@
  * нарисовать занятия, которых не было.
  */
 
-import { isGrammarCard } from './srs.js';
+import { isWordCard } from './srs.js';
 import { LESSON_COMPLETE_PERCENT, LESSON_MASTERY_PERCENT, lessonScore } from './lesson-progress.js';
 
 /** Слово выучено при интервале 21 день — та же граница, что в srs.js. */
 const MASTERED_DAYS = 21;
 const LEVEL_ORDER = ['A0', 'A1', 'A2', 'B1', 'B2', 'C1'];
+const PHRASE_KEY = /^[0-9a-z]{1,16}$/;
 
 /**
  * Какая из двух карточек «дальше» в изучении.
@@ -70,6 +71,23 @@ function mergeCards(local = {}, remote = {}) {
       .sort()
       .at(-1) || null;
     out[id] = card && hasLapseField ? { ...card, lastLapseAt } : card;
+  }
+  return out;
+}
+
+/**
+ * Мои фразы: объединение по ключу. Фраза с одним ключом — одна и та же
+ * фраза, а её прогресс живёт в карточках; при расхождении остаётся
+ * сохранённая раньше, с первым источником.
+ */
+function mergePhrases(local = {}, remote = {}) {
+  const out = {};
+  for (const [key, phrase] of [...Object.entries(remote), ...Object.entries(local)]) {
+    // Ключ фразы — хеш из букв и цифр (core/phrases.js); другое пришло не от портала
+    if (!PHRASE_KEY.test(key) || !phrase || typeof phrase !== 'object') continue;
+    const kept = out[key];
+    const earlier = phrase.addedAt && (!kept?.addedAt || phrase.addedAt <= kept.addedAt);
+    if (!kept || earlier) out[key] = phrase;
   }
   return out;
 }
@@ -344,6 +362,7 @@ export function mergeState(local, remote, today) {
     lessons: mergeLessons(local.lessons, remote.lessons),
     milestones: mergeMilestones(local.milestones, remote.milestones),
     cards: mergeCards(local.cards, remote.cards),
+    phrases: mergePhrases(local.phrases, remote.phrases),
     pronunciation: mergePronunciation(local.pronunciation, remote.pronunciation),
     listening: mergeCounters(local.listening, remote.listening, ['attempts', 'perfect']),
     writing: mergeCounters(local.writing, remote.writing, ['checked', 'errorsFound']),
@@ -362,11 +381,11 @@ export function mergeState(local, remote, today) {
 
 /**
  * Сколько слов выучено в состоянии — для показа результата слияния.
- * Фразы грамматики лежат в тех же карточках, но здесь речь о словах,
- * и смешивать их значило бы завышать число на экране слияния.
+ * Фразы грамматики и сохранённые фразы лежат в тех же карточках, но здесь
+ * речь о словах, и смешивать их значило бы завышать число на экране слияния.
  */
 export function masteredCount(state) {
   return Object.entries(state.cards || {}).filter(
-    ([id, c]) => !isGrammarCard(id) && c.interval >= MASTERED_DAYS,
+    ([id, c]) => isWordCard(id) && c.interval >= MASTERED_DAYS,
   ).length;
 }

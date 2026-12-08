@@ -12,7 +12,7 @@
 
 import { CURRICULUM, allLessons, unlockedVocabIds } from '../data/curriculum.js';
 import { VOCAB_BY_ID } from '../data/vocab.js';
-import { cardId, isGrammarCard, DIRECTION, PROD_UNLOCK_AFTER, wordProgress } from './srs.js';
+import { cardId, isWordCard, DIRECTION, PROD_UNLOCK_AFTER, wordProgress } from './srs.js';
 import { unlockedGrammarIds } from '../data/grammar.js';
 import { grammarStats } from './srs.js';
 
@@ -52,7 +52,7 @@ export function sideBalance(state) {
   for (const id of Object.keys(cards)) {
     // Фразы лежат в том же хранилище, но к сторонам слова отношения не имеют:
     // без этой проверки каждая из них считалась бы лишним «узнаванием»
-    if (isGrammarCard(id)) continue;
+    if (!isWordCard(id)) continue;
     if (id.endsWith('::prod')) {
       production += 1;
       continue;

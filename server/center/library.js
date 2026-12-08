@@ -44,6 +44,13 @@ export function entries(db, material) {
     .map((r) => ({ title: r.name, size: r.size, path: filePath(material, r.digest, r.name), kind: kind(r.name) }));
 }
 
+/** Импортированные документы материала вместе с содержимым — для текста поручения команде. */
+export function storedDocuments(db, material) {
+  return db.prepare('SELECT name, body FROM library_files WHERE material=? ORDER BY name, digest').all(material)
+    .filter((r) => kind(r.name) === 'document')
+    .map((r) => ({ name: r.name, body: Buffer.from(r.body) }));
+}
+
 export function getFile(db, material, digest, name) {
   const row = db.prepare('SELECT body FROM library_files WHERE material=? AND digest=? AND name=?').get(material, digest, name);
   return row ? Buffer.from(row.body) : null;

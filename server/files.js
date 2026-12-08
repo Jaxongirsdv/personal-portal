@@ -20,11 +20,15 @@ export function listFiles(dir, base = '') {
 const TEXT = new Set(['.csv', '.tsv', '.txt', '.md', '.py', '.json']);
 const size = (n) => (n < 1024 ? `${n} Б` : `${(n / 1024).toFixed(1).replace('.', ',')} КБ`);
 
-/** Список файлов с началом текстовых файлов — чтобы агенты видели расчёты коллег. */
+/**
+ * Список файлов с началом текстовых файлов — чтобы агенты видели расчёты коллег.
+ * Материалы клиента (materials/) сюда не входят: их текст идёт в задание отдельно.
+ */
 export function filesDigest(dir, maxTotal = 12000) {
   let out = '';
   let budget = maxTotal;
   for (const f of listFiles(dir)) {
+    if (f.name.startsWith('materials/')) continue;
     out += `- ${f.name} (${size(f.size)})\n`;
     if (!TEXT.has(extname(f.name).toLowerCase()) || budget <= 0) continue;
     let lines;

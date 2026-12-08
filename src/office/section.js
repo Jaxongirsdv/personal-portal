@@ -25,7 +25,8 @@ let current = null; // { id, es, msgs: Map, project, result }
 let routeParam = null; // вкладка или поручение из адреса: после «Проверить снова» открывается то же
 let work = null; // задачи, материалы и инструменты; null — содержимого центра на компьютере нет
 let query = ''; // поиск по офису
-let forTask = null; // { id, title } — задача, для которой пишется поручение
+let forTask = null; // { id, title, materials } — задача, для которой пишется поручение
+const attachPick = new Set(); // материалы задачи, отмеченные для этого поручения
 
 const TABS = [
   { id: 'tasks', icon: '✅', label: 'Задачи', center: true },
@@ -168,6 +169,11 @@ const MARKUP = `
           <span>✅ Для задачи</span> <strong data-o="taskRefTitle"></strong>
           <button type="button" class="office-link" data-o="taskUnlink">не связывать</button>
         </div>
+        <fieldset class="office-attach" data-o="attach" hidden>
+          <legend>📎 Приложить материалы задачи</legend>
+          <div data-o="attachList"></div>
+          <p class="faint">Текст отмеченных материалов уйдёт в Claude вместе с поручением. Без отметки «можно отправлять в Claude» материал остаётся на компьютере.</p>
+        </fieldset>
         <p class="faint office-tasknote" data-o="taskNote" hidden>Поручение появится и во вкладке «Задачи» — новой задачей. Чтобы поручить работу по готовой задаче, откройте её карточку.</p>
         <form data-o="taskForm">
           <textarea class="text-input" data-o="taskInput" rows="4" aria-label="Поручение для команды"
@@ -208,6 +214,7 @@ const MARKUP = `
             <div class="office-pmeta"><span data-o="pmeta"></span><span data-o="pmode"></span><span class="office-usage" data-o="pusage" hidden></span></div>
             <h2 data-o="ptask"></h2>
             <button type="button" class="office-taskchip" data-o="ptaskLink" hidden></button>
+            <p class="faint office-attached" data-o="pmaterials" hidden></p>
           </div>
           <div class="office-pactions">
             <span class="office-badge" data-o="pstatus"></span>
@@ -342,7 +349,8 @@ function briefFrom(task) {
 
 /** Карточка задачи → вкладка «Команда» с поручением по этой задаче. */
 function composeFor(task) {
-  forTask = { id: task.id, title: task.title };
+  forTask = { id: task.id, title: task.title, materials: task.materials || [] };
+  attachPick.clear();
   $('taskInput').value = briefFrom(task);
   $('taskErr').textContent = '';
   if (routeParam === 'team') showRoute('team');
@@ -353,6 +361,56 @@ function renderTaskRef() {
   $('taskRef').hidden = !forTask;
   $('taskRefTitle').textContent = forTask ? `«${forTask.title}»` : '';
   $('taskNote').hidden = !!forTask || !work;
+  renderAttach();
+}
+
+/**
+ * Материалы задачи для поручения. Приложить можно только материал с отметкой
+ * «можно отправлять в Claude»; у остальных — кнопка, которая ставит отметку после подтверждения.
+ * Сервер проверяет то же самое ещё раз.
+ */
+function renderAttach() {
+  const list = forTask && work ? work.materialsFor(forTask) : [];
+  $('attach').hidden = !list.length;
+  $('attachList').replaceChildren(...list.map((m) => {
+    const row = document.createElement('div');
+    row.className = `office-attach__row${m.allowed ? '' : ' is-locked'}`;
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.disabled = !m.allowed;
+    box.checked = m.allowed && attachPick.has(m.id);
+    box.addEventListener('change', () => {
+      if (box.checked) attachPick.add(m.id);
+      else attachPick.delete(m.id);
+    });
+    const title = document.createElement('span');
+    title.textContent = m.allowed ? m.title : `🔒 ${m.title} — только на компьютере`;
+    label.append(box, title);
+    row.append(label);
+    if (!m.allowed) {
+      const allow = document.createElement('button');
+      allow.type = 'button';
+      allow.className = 'office-link';
+      allow.textContent = 'разрешить отправку…';
+      allow.addEventListener('click', async () => {
+        allow.disabled = true;
+        try {
+          if (await work.allowCloud(m.id)) attachPick.add(m.id);
+        } catch (err) { $('taskErr').textContent = err.message; }
+        renderAttach();
+      });
+      row.append(allow);
+    }
+    return row;
+  }));
+}
+
+/** Какие материалы задачи ушли с поручением: их текст видела команда. */
+function showMaterials(list) {
+  const line = $('pmaterials');
+  line.hidden = !Array.isArray(list) || !list.length;
+  line.textContent = line.hidden ? '' : `📎 С материалами: ${list.map((m) => m.title).join(', ')}`;
 }
 
 /** Поручение знает свою задачу: по кнопке — её карточка во вкладке «Задачи». */
@@ -411,11 +469,13 @@ function build() {
   $('new').addEventListener('click', () => {
     // Новое поручение — без задачи: сервер сделает его новой задачей
     forTask = null;
+    attachPick.clear();
     if (routeParam === 'team') showRoute('team');
     else portal.navigate('office:team');
   });
   $('taskUnlink').addEventListener('click', () => {
     forTask = null;
+    attachPick.clear();
     renderTaskRef();
   });
   $('ptaskLink').addEventListener('click', () => {
@@ -486,15 +546,25 @@ function build() {
           task: $('taskInput').value, allowCode: $('allowCode').checked, mode,
           ...($('shareEnglish').checked ? { english: englishSummary() } : {}),
           ...(forTask ? { taskId: forTask.id } : {}),
+          ...(forTask && attachPick.size ? { materials: [...attachPick] } : {}),
         }),
       });
       $('taskInput').value = '';
       forTask = null;
+      attachPick.clear();
       renderTaskRef();
       // Поручение без карточки стало новой задачей — список задач сверяется с сервером
       void work?.refreshTasks();
       portal.navigate(`office:${p.id}`);
-    } catch (err) { $('taskErr').textContent = err.message; }
+    } catch (err) {
+      $('taskErr').textContent = err.message;
+      // Отметку могли снять в другой вкладке: показываем материалы такими, какие они сейчас
+      if (attachPick.size && work) {
+        await work.load();
+        for (const m of work.materialsFor(forTask || {})) if (!m.allowed) attachPick.delete(m.id);
+        renderAttach();
+      }
+    }
     $('runBtn').disabled = false;
   });
 
@@ -583,6 +653,7 @@ function openProject(id) {
   $('pusage').hidden = true;
   $('ptask').textContent = '';
   $('ptaskLink').hidden = true;
+  showMaterials(null);
   root.querySelector('.office-perror')?.remove();
   current = { id, msgs: new Map(), project: null, result: '' };
   const es = new EventSource(`/api/projects/${encodeURIComponent(id)}/events`);
@@ -603,6 +674,7 @@ function handle(ev) {
       c.project = p;
       $('ptask').textContent = p.task;
       showTaskLink(p.taskId);
+      showMaterials(p.materials);
       $('pmeta').textContent = new Date(p.createdAt).toLocaleString('ru-RU');
       $('pmode').textContent = (MODE_LABEL[p.mode] || MODE_LABEL.standard) + (p.english ? ' · 🎓 с прогрессом английского' : '');
       p.messages.forEach((msg) => addMsg(msg));

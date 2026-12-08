@@ -44,12 +44,9 @@ test('отдельная переписка, общий дневник, повт
     assert.equal(store.snapshot('anna',1).bookmarks.english,'упр. 2b');
     store.setBookmark(3,'english','упр. 4');
     assert.equal(store.snapshot('emma',3).bookmarks.english,'упр. 4','занятие к курсу открыто сразу, не по очереди');
-    store.addCard(t.id,now);store.addCard(t.id,now);
-    let cards=store.snapshot('anna',1).cards;
-    assert.equal(cards.length,1);
-    store.review(cards[0].id,true,cards[0].due);
-    store.review(cards[0].id,true,cards[0].due);
-    assert.equal(store.snapshot('anna',1).cards[0].stage,1);
+    // Прежний «Мой словарь» остаётся в базе как копия: страница переносит его в общий словарь
+    store.db.prepare('INSERT INTO cards(phrase,meaning,lesson,stage,due,added) VALUES(?,?,?,?,?,?)').run('get up','вставать',1,1,now,now);
+    assert.deepEqual(store.snapshot('anna',1).cards.map(c=>[c.phrase,c.stage]),[['get up',1]]);
     assert.deepEqual(store.complete(1).completed,[1]);
     assert.equal(store.complete(1).current,2);
     assert.throws(()=>store.complete(3),/задание/,'занятие завершается после задания, а не по порядку');
@@ -121,6 +118,22 @@ test('повтор после прерывания сохраняет одну �
     assert.equal(turns.length,1);
     assert.equal(turns[0].status,'done');
   } finally { store.close(); }
+});
+
+test('копия дневника с занятиями, пройденными не по порядку, восстанавливается', () => {
+  const source=new ClassroomStore(':memory:'), target=new ClassroomStore(':memory:');
+  try {
+    const t={...newTurn(),lesson:3}, now=Date.now();
+    const run=source.begin(t,now);
+    source.finish(t.id,run.lease,answer);
+    source.complete(3);
+    const backup=exportDiary(source.db);
+    assert.deepEqual(backup.completed.map(c=>c.lesson),[3]);
+    mergeDiary(target.db,backup);
+    assert.deepEqual(target.progress().completed,[3]);
+    assert.throws(()=>mergeDiary(target.db,{...backup,completed:[...backup.completed,...backup.completed]}),/копией/,'одно занятие дважды');
+    assert.throws(()=>mergeDiary(target.db,{...backup,completed:[null]}),/копией/);
+  } finally { source.close();target.close(); }
 });
 
 test('копия отдельной «Учительской» (english-teacher-room) восстанавливается в портале', () => {

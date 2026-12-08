@@ -2,6 +2,8 @@ import './style.css';
 import { esc } from '../core/ui.js';
 import * as Mic from '../core/recognition.js';
 import * as Speech from '../core/speech.js';
+import { today } from '../core/storage.js';
+import { addPhrase, importClassroomCards, listPhrases } from '../core/phrases.js';
 import { BOOKS, COURSE_LESSONS, TEACHERS, getLesson, opening, parseRoute } from './course.js';
 import { renderClassroom } from './view.js';
 
@@ -19,6 +21,12 @@ function readLocal(key, fallback) {
 }
 function saveLocal(key, value) {
   try { localStorage.setItem('classroom.'+key,JSON.stringify(value)); } catch {}
+}
+
+// Учитель вплетает в занятие фразы, которые пора повторить: из общего словаря, не больше восьми
+function dueVocabulary() {
+  const t = today();
+  return listPhrases().filter(p => !p.card || p.card.due <= t).slice(0,8).map(p => p.en);
 }
 
 // Один курс: урок курса показывает «Занятие с учителем» и открывает занятие на ту же тему —
@@ -40,7 +48,7 @@ export function createClassroomSection() {
   const bookmarkDrafts = new Map();
   const openDetails = new Set();
   const ui = {
-    book: teacher==='leo'?'words':'english', reader:false, reveal:null, notice:'',
+    book: teacher==='leo'?'words':'english', reader:false, notice:'',
     listening:false, connectionLost:false, micLang:readLocal('micLang','en-US'), mic:Mic.isSupported(), audio:Speech.isSupported(),
   };
   const currentKey = () => teacher+':'+state?.lesson;
@@ -73,6 +81,10 @@ export function createClassroomSection() {
       if (!active || version!==generation) return;
       state = next;
       if (ui.connectionLost) ui.notice='';
+      // Один словарь: прежний «Мой словарь» из базы Учительской переезжает в общий.
+      // Добавляется только новое, база остаётся как есть
+      const moved = importClassroomCards(state.cards, n => getLesson(n)?.title);
+      if (moved) ui.notice = `Фразы из прежнего «Моего словаря» теперь в общем словаре: ${moved}. Они повторяются в «Практике».`;
       ui.connectionLost=false;
       const key=currentKey(), queued=readLocal('outbox.'+key,null);
       if (queued && !busy.has(key)) {
@@ -93,7 +105,7 @@ export function createClassroomSection() {
     stopMedia(); clearTimeout(poll);
     teacher=teacherId; lesson=lessonId; state=null;
     saveLocal('teacher',teacher);
-    ui.notice=''; ui.reader=false; ui.reveal=null; ui.book=teacher==='leo'?'words':'english';
+    ui.notice=''; ui.reader=false; ui.book=teacher==='leo'?'words':'english';
     root.innerHTML='<p class="cl-wait" role="status">Открываю занятие…</p>';
     return refresh();
   }
@@ -115,7 +127,7 @@ export function createClassroomSection() {
     draw();
     let failure='';
     try {
-      await api('message',{id,teacher:person,lesson:lessonId,input,mode,book:ui.book});
+      await api('message',{id,teacher:person,lesson:lessonId,input,mode,book:ui.book,due:dueVocabulary()});
       saveLocal('outbox.'+key,null);
     } catch (error) { failure=error.message; }
     finally { busy.delete(key); }
@@ -203,12 +215,15 @@ export function createClassroomSection() {
       if (d.retry) return send(state.turns.find(t=>t.id===d.retry));
       if (d.book && Object.hasOwn(BOOKS,d.book)) { ui.book=d.book; draw(); return; }
       if (d.action==='reader') { ui.reader=!ui.reader; draw(); return; }
-      if (d.reveal) { ui.reveal=Number(d.reveal); draw(); return; }
       if (d.action==='complete') {
         el.disabled=true; await api('complete',{lesson:state.lesson}); return change('emma',null);
       }
-      if (d.save) { await api('cards',{turnId:d.save}); ui.notice='Фраза добавлена в общий словарь.'; await refresh(); }
-      if (d.review) { await api('review',{id:Number(d.card),remembered:d.review==='yes'}); ui.reveal=null; ui.notice='Результат повторения сохранён.'; await refresh(); }
+      if (d.save) {
+        const turn = state.turns.find(t=>t.id===d.save);
+        if (!turn?.phrase || !turn.meaning) return;
+        const { added } = addPhrase({ en:turn.phrase, ru:turn.meaning, from:TEACHERS[teacher].name, lesson:state.lesson, topic:getLesson(state.lesson)?.title });
+        notice(added ? 'Фраза в словаре: повторишь её в «Практике», в том числе на телефоне.' : 'Эта фраза уже в словаре.');
+      }
     } catch (error) { notice(error.message); }
   });
   return {

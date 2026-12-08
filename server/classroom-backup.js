@@ -21,8 +21,8 @@ export function mergeDiary(db, data) {
       !Array.isArray(data.turns) || !Array.isArray(data.completed) || !Array.isArray(data.cards)) invalid();
   const bookmarks = data.bookmarks ?? [];
   if (!Array.isArray(bookmarks) || bookmarks.some(b => !b || !getLesson(b.lesson) || !Object.hasOwn(BOOKS,b.book) || !string(b.label,140) || !b.label.trim())) invalid();
-  const done = data.completed.map(c => c?.lesson).sort((a,b) => a-b);
-  if (done.some((id,index) => id !== index+1)) invalid();
+  // Занятия открыты все и проходятся в любом порядке: пройденные не обязаны идти подряд
+  if (new Set(data.completed.map(c => c?.lesson)).size !== data.completed.length) invalid();
   for (const turn of data.turns) {
     if (!turn || !string(turn.id,36) || !/^[0-9a-f-]{36}$/i.test(turn.id) || !Object.hasOwn(TEACHERS,turn.teacher) ||
         !getLesson(turn.lesson) || !string(turn.input,4000) || !turn.input.trim() || !validTime(turn.created) ||
@@ -30,7 +30,7 @@ export function mergeDiary(db, data) {
         !string(turn.reply,9000) || !string(turn.spoken,1500) || !string(turn.note,320) ||
         !string(turn.phrase,120) || !string(turn.meaning,200) || !string(turn.error,700)) invalid();
   }
-  if (data.completed.some(c => !getLesson(c.lesson) || !validTime(c.at))) invalid();
+  if (data.completed.some(c => !c || !getLesson(c.lesson) || !validTime(c.at))) invalid();
   if (data.cards.some(c => !c || !string(c.phrase,120) || !c.phrase.trim() || !string(c.meaning,200) ||
       !getLesson(c.lesson) || !Number.isInteger(c.stage) || c.stage<0 || c.stage>3 || !validTime(c.due) || !validTime(c.added))) invalid();
   db.exec('BEGIN IMMEDIATE');
