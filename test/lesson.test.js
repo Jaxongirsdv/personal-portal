@@ -20,6 +20,8 @@ const { resetState, loadState } = await import('../src/core/storage.js');
 const { allLessons } = await import('../src/data/curriculum.js');
 const Lesson = await import('../src/views/lesson.js');
 const { repairTask, letterHint, correctAnswer } = await import('../src/core/lesson-repair.js');
+const { explanationFor, whyWrong } = await import('../src/data/explanations.js');
+const { esc } = await import('../src/core/ui.js');
 
 const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -253,6 +255,34 @@ test('отвергнутый вариант убирается, а правил�
   assert.match(html, new RegExp(`class="option wrong" data-answer="${escapeRe(wrong)}" disabled`));
   assert.ok(!html.includes('option correct'), 'правильный вариант не выдан до второй попытки');
   assert.equal(Lesson.handleAnswerClick(wrong), false, 'тот же неверный вариант второй раз не принимается');
+});
+
+test('ошибка объяснена: чем плох вариант — в подсказке, правило — после ответа', () => {
+  const lesson = allLessons().find((l) => l.exercises[0].type === 'choice');
+  resetState();
+  Lesson.startLesson(lesson.id);
+  Lesson.handleLessonAction('to-exercises');
+  const ex = lesson.exercises[0];
+  const wrong = ex.options.find((o) => o !== ex.answer);
+
+  Lesson.handleAnswerClick(wrong);
+  const hint = Lesson.renderLesson();
+  assert.ok(hint.includes(esc(whyWrong(ex, wrong))), 'подсказка объясняет, чем плох выбранный вариант');
+  assert.ok(!hint.includes('Почему так'), 'правило не раскрыто до второй попытки — оно навело бы на ответ');
+
+  Lesson.handleLessonAction('reveal');
+  const done = Lesson.renderLesson();
+  assert.ok(done.includes('Почему так'));
+  assert.ok(done.includes(esc(explanationFor(ex).explain)), 'после ответа — правило, на котором ошибся');
+});
+
+test('верный ответ с первой попытки не загромождён объяснением', () => {
+  const lesson = allLessons().find((l) => l.exercises[0].type === 'choice');
+  resetState();
+  Lesson.startLesson(lesson.id);
+  Lesson.handleLessonAction('to-exercises');
+  Lesson.handleAnswerClick(lesson.exercises[0].answer);
+  assert.ok(!Lesson.renderLesson().includes('Почему так'));
 });
 
 test('вторая попытка не поднимает оценку урока', () => {

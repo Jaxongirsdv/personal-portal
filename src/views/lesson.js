@@ -10,6 +10,7 @@ import {
   lessonScore,
 } from '../core/lesson-progress.js';
 import { correctAnswer, isChoiceLike, repairTask, retryHint } from '../core/lesson-repair.js';
+import { explanationFor, whyWrong } from '../data/explanations.js';
 import { esc, speakBtn, shuffle, normalize, plural } from '../core/ui.js';
 import { speak, speakSlow } from '../core/speech.js';
 import { scoreAttempt, VERDICT } from '../core/compare.js';
@@ -203,7 +204,8 @@ function feedbackBlock(ex) {
         Правильно пишется <strong>${esc(correct)}</strong>.
       </div>`;
     }
-    return `<div class="feedback ok"><strong>Верно! 🎉</strong>${note}</div>`;
+    // Верно с первой попытки — объяснение не нужно: оно для тех, кто ошибся
+    return '<div class="feedback ok"><strong>Верно! 🎉</strong></div>';
   }
   if (s.wasRight) {
     const spelling = s.verdict === VERDICT.CLOSE ? ` Правильно пишется <strong>${esc(correct)}</strong>.` : '';
@@ -216,18 +218,31 @@ function feedbackBlock(ex) {
 }
 
 /**
- * Объяснение к ответу. Своё объяснение у упражнения (поле explain) важнее всего.
- * Без него — только то, что добавляет смысла: повторять в заметке
- * уже показанный правильный ответ бесполезно.
+ * Объяснение после ошибки: почему ответ такой (правило) и, если вторая
+ * попытка тоже мимо, чем плох этот вариант. Чем плох первый — уже было
+ * в подсказке, повторять его незачем. Объяснения — в data/explanations*.js.
  */
 function answerExplanation(ex) {
-  const source = ex.source || ex;
-  const own = ex.explain || source.explain;
-  if (own) return `<div class="lesson-answer-note">${esc(own)}</div>`;
-  if (ex.type === 'listen' || ex.type === 'dictation') {
-    return `<div class="lesson-answer-note">Прослушай ещё раз и повтори вслух. ${speakBtn(correctAnswer(ex))}</div>`;
+  const info = explanationFor(ex);
+  const notes = [];
+  if (!s.wasRight && isChoiceLike(ex) && s.picked !== s.eliminated[0]) {
+    const why = whyWrong(ex, s.picked);
+    if (why) notes.push(`«${esc(s.picked)}» — ${esc(why)}`);
   }
-  return '';
+  if (info?.explain) notes.push(`<strong>Почему так:</strong> ${esc(info.explain)}`);
+  if (ex.type === 'listen' || ex.type === 'dictation') {
+    notes.push(`Прослушай ещё раз и повтори вслух. ${speakBtn(correctAnswer(ex))}`);
+  }
+  return notes.map((note) => `<div class="lesson-answer-note">${note}</div>`).join('');
+}
+
+/**
+ * Подсказка перед второй попыткой. В заданиях с вариантами — объяснение,
+ * чем плох выбранный вариант: оно наводит на ответ, но его не называет.
+ */
+function hintText(ex) {
+  const why = isChoiceLike(ex) ? whyWrong(ex, s.eliminated.at(-1)) : null;
+  return why ? `«${s.eliminated.at(-1)}» — ${why} Выбери из оставшихся.` : retryHint(ex);
 }
 
 function renderOptions(options, correct) {
@@ -309,7 +324,7 @@ function renderExercise() {
     .join('');
 
   const retry = !answered && s.tries > 0
-    ? `<div class="feedback retry" role="status"><strong>Не совсем — попробуй ещё раз.</strong> ${esc(retryHint(ex))}</div>`
+    ? `<div class="feedback retry" role="status"><strong>Не совсем — попробуй ещё раз.</strong> ${esc(hintText(ex))}</div>`
     : '';
 
   const kicker = s.mode === 'repair' ? 'РАБОТА НАД ОШИБКАМИ' : 'ПРАКТИКА';
