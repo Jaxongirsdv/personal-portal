@@ -19,6 +19,9 @@ globalThis.localStorage = {
 const { resetState, loadState } = await import('../src/core/storage.js');
 const { allLessons } = await import('../src/data/curriculum.js');
 const Lesson = await import('../src/views/lesson.js');
+const { repairTask, letterHint, correctAnswer } = await import('../src/core/lesson-repair.js');
+
+const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Урок, в котором есть свободный ввод достаточной длины для опечатки. */
 const LESSON = allLessons().find((l) =>
@@ -38,6 +41,10 @@ const TRANSLATE_IDX = LESSON.exercises.findIndex(
 function answerCorrectly(ex) {
   if (ex.type === 'choice') return Lesson.handleAnswerClick(ex.answer);
   if (ex.type === 'listen') return Lesson.handleAnswerClick(ex.word);
+  if (ex.type === 'type' || ex.type === 'dictation') {
+    Lesson.syncTyped(ex.answer);
+    return Lesson.handleLessonAction('check');
+  }
 
   if (ex.type === 'order') {
     const html = Lesson.renderLesson();
@@ -187,23 +194,132 @@ test('в «собери предложение» опечаток не быва�
   assert.ok(!after.includes('Почти'), 'порядок слов — это выбор, а не опечатка');
 });
 
-test('после слабой попытки можно повторить только ошибки', () => {
+/** Неверная попытка: для выбора — настоящий неверный вариант, а не выдуманный. */
+function answerWrong(ex) {
+  if (ex.type === 'choice' || ex.type === 'listen') {
+    return Lesson.handleAnswerClick(ex.options.find((o) => o !== correctAnswer(ex)));
+  }
+  if (ex.type !== 'order') Lesson.syncTyped('zzzz qqqq');
+  return Lesson.handleLessonAction('check');
+}
+
+/** Ошибка до конца: мимо с первой попытки, затем «Показать ответ». */
+function failExercise(ex) {
+  answerWrong(ex);
+  Lesson.handleLessonAction('reveal');
+}
+
+function failWholeLesson() {
+  resetState();
+  Lesson.startLesson(LESSON.id);
+  Lesson.handleLessonAction('to-exercises');
+  for (const ex of LESSON.exercises) {
+    failExercise(ex);
+    Lesson.handleLessonAction('next');
+  }
+}
+
+test('первая ошибка даёт подсказку и вторую попытку, а не готовый ответ', () => {
+  const ex = upToTranslate();
+  Lesson.syncTyped('zzzz qqqq');
+  Lesson.handleLessonAction('check');
+
+  const hint = Lesson.renderLesson();
+  assert.ok(hint.includes('попробуй ещё раз'), 'сначала — попытка исправить самому');
+  assert.ok(hint.includes(letterHint(ex.answer)), 'подсказка — первые буквы, а не ответ');
+  assert.ok(!hint.includes('Правильный ответ'), 'ответ пока не раскрыт');
+  assert.ok(hint.includes('Показать ответ'), 'но сдаться можно честно');
+  assert.equal(Lesson.handleLessonAction('next'), false, 'пропустить задание без ответа нельзя');
+
+  const before = xp();
+  Lesson.syncTyped(ex.answer);
+  Lesson.handleLessonAction('check');
+  const after = Lesson.renderLesson();
+  assert.ok(after.includes('Верно со второй попытки'));
+  assert.ok(after.includes('вернётся в работе над ошибками'), 'ошибка не пропадает молча');
+  assert.equal(xp() - before, 2, 'за исправление — немного очков, без вычетов');
+});
+
+test('отвергнутый вариант убирается, а правильный не подсвечивается', () => {
+  const lesson = allLessons().find((l) => l.exercises[0].type === 'choice');
+  resetState();
+  Lesson.startLesson(lesson.id);
+  Lesson.handleLessonAction('to-exercises');
+  const ex = lesson.exercises[0];
+  const wrong = ex.options.find((o) => o !== ex.answer);
+
+  assert.equal(Lesson.handleAnswerClick(wrong), true);
+  const html = Lesson.renderLesson();
+  assert.match(html, new RegExp(`class="option wrong" data-answer="${escapeRe(wrong)}" disabled`));
+  assert.ok(!html.includes('option correct'), 'правильный вариант не выдан до второй попытки');
+  assert.equal(Lesson.handleAnswerClick(wrong), false, 'тот же неверный вариант второй раз не принимается');
+});
+
+test('вторая попытка не поднимает оценку урока', () => {
   resetState();
   Lesson.startLesson(LESSON.id);
   Lesson.handleLessonAction('to-exercises');
 
-  for (const ex of LESSON.exercises) {
-    if (ex.type === 'choice' || ex.type === 'listen') Lesson.handleAnswerClick('__wrong__');
-    else Lesson.handleLessonAction('check');
+  const [first, ...rest] = LESSON.exercises;
+  answerWrong(first);
+  answerCorrectly(first); // исправился со второй попытки
+  Lesson.handleLessonAction('next');
+  for (const ex of rest) {
+    answerCorrectly(ex);
     Lesson.handleLessonAction('next');
   }
 
+  const total = LESSON.exercises.length;
+  assert.equal(loadState().lessons[LESSON.id].score, Math.round(((total - 1) / total) * 100), 'в оценку идут только первые попытки');
+});
+
+test('разбор ошибок идёт другими заданиями и не меняет оценку урока', () => {
+  failWholeLesson();
+  const total = LESSON.exercises.length;
+
   const result = Lesson.renderLesson();
-  assert.ok(result.includes('Повторить ошибки'));
+  assert.ok(result.includes('Работа над ошибками'));
   assert.ok(result.includes('Следующий урок пока закрыт'));
-  assert.ok(!result.includes('Продолжить курс'), 'нельзя обойти порог освоения');
-  assert.equal(Lesson.handleLessonAction('retry-mistakes'), true);
-  assert.ok(Lesson.renderLesson().includes(`1 ИЗ ${LESSON.exercises.length}`));
+  assert.ok(!result.includes('бонус за освоение'), 'нулевой бонус не показываем');
+  assert.ok(!result.includes('+0'));
+
+  assert.equal(Lesson.handleLessonAction('repair-mistakes'), true);
+  assert.ok(Lesson.renderLesson().includes(`РАБОТА НАД ОШИБКАМИ · 1 ИЗ ${total}`));
+
+  const tasks = LESSON.exercises.map(repairTask);
+  assert.ok(tasks.some((task, i) => task.type !== LESSON.exercises[i].type), 'хотя бы часть заданий меняет форму');
+  for (const task of tasks) {
+    answerCorrectly(task);
+    Lesson.handleLessonAction('next');
+  }
+
+  const done = Lesson.renderLesson();
+  assert.ok(done.includes('Ошибки исправлены'));
+  assert.ok(done.includes('Оценка урока не изменилась'));
+  const saved = loadState().lessons[LESSON.id];
+  assert.equal(saved.score, 0, 'раньше здесь было 100% и «Урок освоен» — за ответы, показанные минуту назад');
+  assert.equal(saved.masteredAt, null);
+
+  assert.equal(Lesson.handleLessonAction('retake'), true);
+  assert.ok(Lesson.renderLesson().includes(`ПРАКТИКА · 1 ИЗ ${total}`), 'путь к освоению — практика заново');
+});
+
+test('неисправленная в разборе ошибка возвращается снова', () => {
+  failWholeLesson();
+  Lesson.handleLessonAction('repair-mistakes');
+  const [first, ...rest] = LESSON.exercises.map(repairTask);
+  failExercise(first);
+  Lesson.handleLessonAction('next');
+  for (const task of rest) {
+    answerCorrectly(task);
+    Lesson.handleLessonAction('next');
+  }
+
+  const done = Lesson.renderLesson();
+  assert.ok(done.includes('Часть ошибок осталась'));
+  assert.ok(done.includes('Ещё раз разобрать · 1'));
+  Lesson.handleLessonAction('repair-mistakes');
+  assert.ok(Lesson.renderLesson().includes('РАБОТА НАД ОШИБКАМИ · 1 ИЗ 1'));
 });
 
 test('повторное прохождение не начисляет второй бонус за урок', () => {

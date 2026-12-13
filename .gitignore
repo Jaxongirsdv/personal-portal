@@ -13,3 +13,7 @@ english-portal-backup-*.json
 # ИИ-офис: ключ Claude API и результаты задач остаются на этом компьютере
 server/.env
 server/projects/
+
+# Отчёты и заметки исследований Claude — материалы для себя, не код сайта
+reports/
+research_notes/

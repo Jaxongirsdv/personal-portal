@@ -11,7 +11,7 @@
  * нарисовать занятия, которых не было.
  */
 
-import { isWordCard } from './srs.js';
+import { isWordCard, mergeReviewLogs } from './srs.js';
 import { LESSON_COMPLETE_PERCENT, LESSON_MASTERY_PERCENT, lessonScore } from './lesson-progress.js';
 import { TEACHER_LESSON_KEY, isTeacherLessonRecord } from './teacher-progress.js';
 
@@ -386,6 +386,8 @@ export function mergeState(local, remote, today) {
     lessons: mergeLessons(local.lessons, remote.lessons),
     milestones: mergeMilestones(local.milestones, remote.milestones),
     cards: mergeCards(local.cards, remote.cards),
+    // Журналы складываются, а не выбираются: на каждом устройстве — свои повторения
+    reviewLog: mergeReviewLogs(local.reviewLog, remote.reviewLog),
     phrases: mergePhrases(local.phrases, remote.phrases),
     teacherLessons: mergeTeacherLessons(local.teacherLessons, remote.teacherLessons),
     pronunciation: mergePronunciation(local.pronunciation, remote.pronunciation),

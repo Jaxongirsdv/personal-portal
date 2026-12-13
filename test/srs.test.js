@@ -300,3 +300,44 @@ test('newRecognitionIds не возвращает уже заведённые с
   review(cardId('a', DIRECTION.REC), GRADE.GOOD);
   assert.deepEqual(newRecognitionIds(['a', 'b']), ['b']);
 });
+
+/* ---------- Журнал повторений ---------- */
+
+const { REVIEW_LOG_LIMIT, mergeReviewLogs, cardReviews } = await import('../src/core/srs.js');
+const { loadState, update } = await import('../src/core/storage.js');
+
+test('каждое повторение записывается в журнал', () => {
+  resetState();
+  const t0 = new Date('2026-12-13T10:00:00Z');
+  const t1 = new Date('2026-12-13T10:05:00Z');
+  review('w', GRADE.AGAIN, t0);
+  const card = review('w', GRADE.GOOD, t1);
+
+  assert.deepEqual(loadState().reviewLog, [
+    ['w', t0.getTime() / 1000, GRADE.AGAIN, 0],
+    ['w', t1.getTime() / 1000, GRADE.GOOD, card.interval],
+  ]);
+  assert.equal(cardReviews('w').length, 2);
+  assert.equal(cardReviews('другое').length, 0);
+});
+
+test('журнал не растёт без предела: старые записи уходят первыми', () => {
+  resetState();
+  update((s) => {
+    s.reviewLog = Array.from({ length: REVIEW_LOG_LIMIT }, (_, i) => ['old', i, GRADE.GOOD, 1]);
+  });
+  review('w', GRADE.GOOD);
+  const log = loadState().reviewLog;
+  assert.equal(log.length, REVIEW_LOG_LIMIT);
+  assert.deepEqual(log[0], ['old', 1, GRADE.GOOD, 1], 'ушла самая старая запись');
+  assert.equal(log.at(-1)[0], 'w');
+});
+
+test('журналы двух устройств складываются без повторов и по времени', () => {
+  const phone = [['a', 100, 4, 1], ['b', 300, 0, 0]];
+  const laptop = [['a', 100, 4, 1], ['c', 200, 5, 6]];
+  const merged = mergeReviewLogs(phone, laptop);
+  assert.deepEqual(merged, [['a', 100, 4, 1], ['c', 200, 5, 6], ['b', 300, 0, 0]]);
+  assert.deepEqual(mergeReviewLogs(merged, structuredClone(merged)), merged, 'слияние с собой ничего не меняет');
+  assert.deepEqual(mergeReviewLogs(undefined, [['x', 1, 4, 1], ['плохая запись']]), [['x', 1, 4, 1]]);
+});

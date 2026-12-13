@@ -42,13 +42,63 @@ function addDays(dateStr, days) {
   return toISODate(d);
 }
 
+/* ---------- Журнал повторений ---------- */
+
+/**
+ * Каждое повторение — отдельная запись: [id карточки, время в секундах Unix,
+ * оценка, новый интервал в днях].
+ *
+ * Карточка SM-2 хранит только итог: интервал и лёгкость. По итогу нельзя
+ * ни честно посчитать, какая доля слов вспоминается через месяц, ни перейти
+ * на FSRS — её параметры подбираются по истории ответов. Историю не
+ * восстановить задним числом, поэтому она пишется с первого дня.
+ *
+ * Массив вместо объекта — запись втрое короче: журнал прибавляет сотню
+ * строк в день и живёт в localStorage рядом с остальным прогрессом.
+ * Предел — 10 000 записей, около трёх месяцев занятий; старые уходят первыми.
+ */
+export const REVIEW_LOG_LIMIT = 10000;
+
+/** Запись журнала имеет верную форму. */
+export function isReviewLogEntry(entry) {
+  return Array.isArray(entry)
+    && entry.length === 4
+    && typeof entry[0] === 'string'
+    && entry.slice(1).every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0);
+}
+
+/**
+ * Сливает журналы двух устройств: каждое повторение один раз, по времени.
+ * Слияние журнала с самим собой ничего не меняет.
+ */
+export function mergeReviewLogs(...logs) {
+  const seen = new Set();
+  const out = [];
+  for (const log of logs) {
+    for (const entry of Array.isArray(log) ? log : []) {
+      if (!isReviewLogEntry(entry)) continue;
+      const key = `${entry[0]}|${entry[1]}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(entry);
+    }
+  }
+  out.sort((a, b) => a[1] - b[1]);
+  return out.slice(-REVIEW_LOG_LIMIT);
+}
+
+/** Повторения карточки по порядку — то, что понадобится FSRS. */
+export function cardReviews(id, log = loadState().reviewLog) {
+  return (log || []).filter((entry) => entry[0] === id);
+}
+
 /**
  * Пересчитывает карточку после ответа и сохраняет её.
  * Возвращает обновлённую карточку.
  */
-export function review(id, grade) {
+export function review(id, grade, now = new Date()) {
   const card = { ...getCard(id) };
-  card.lastReviewAt = new Date().toISOString();
+  card.lastReviewAt = now.toISOString();
 
   if (grade < 3) {
     // Забыл — начинаем цикл заново, но лёгкость слегка падает.
@@ -73,8 +123,13 @@ export function review(id, grade) {
     card.lastLapseAt = null;
   }
 
+  const entry = [id, Math.floor(now.getTime() / 1000), grade, card.interval];
   update((s) => {
     s.cards[id] = card;
+    const log = Array.isArray(s.reviewLog) ? s.reviewLog : [];
+    log.push(entry);
+    if (log.length > REVIEW_LOG_LIMIT) log.splice(0, log.length - REVIEW_LOG_LIMIT);
+    s.reviewLog = log;
   });
   return card;
 }
