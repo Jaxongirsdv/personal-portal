@@ -24,6 +24,8 @@ const DEFAULT_STATE = {
   teacherLessons: {},
   /** дата (YYYY-MM-DD) -> сколько повторений сделано */
   history: {},
+  /** Журнал повторений: [id карточки, секунды Unix, оценка, интервал в днях] (см. core/srs.js) */
+  reviewLog: [],
   /** id слова -> { attempts, exact, close } — статистика произношения */
   pronunciation: {},
   /** { attempts, perfect } — статистика диктантов */
@@ -101,6 +103,7 @@ export function loadState() {
       ...(state.b2Training || {}),
     };
     state.levelChecks = Array.isArray(state.levelChecks) ? state.levelChecks : [];
+    state.reviewLog = Array.isArray(state.reviewLog) ? state.reviewLog : [];
     state.b2Mock = {
       completed: {}, scores: {}, history: [], currentStartedAt: null, currentSavedAt: null,
       ...(state.b2Mock || {}),
@@ -272,6 +275,14 @@ function validateBackup(parsed) {
   assertRecordMap(parsed.history, 'history', (count, name) => {
     if (!isFiniteNonNegative(count)) throw new Error(`invalid-backup-${name}`);
   });
+  // Та же форма, что проверяет isReviewLogEntry в srs.js: сам модуль сюда
+  // не импортируем — он зависит от хранилища, и вышел бы круг
+  if (parsed.reviewLog !== undefined
+    && (!Array.isArray(parsed.reviewLog)
+      || parsed.reviewLog.some((entry) => !Array.isArray(entry) || entry.length !== 4
+        || typeof entry[0] !== 'string' || !entry.slice(1).every(isFiniteNonNegative)))) {
+    throw new Error('invalid-backup-reviewLog');
+  }
   assertRecordMap(parsed.pronunciation, 'pronunciation', (stats, name) => {
     assertStats(stats, name, ['attempts', 'exact', 'close']);
   });

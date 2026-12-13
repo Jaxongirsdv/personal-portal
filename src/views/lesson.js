@@ -7,16 +7,19 @@ import {
   LESSON_MASTERY_PERCENT,
   isLessonMastered,
   lessonAttempt,
+  lessonScore,
 } from '../core/lesson-progress.js';
+import { correctAnswer, isChoiceLike, repairTask, retryHint } from '../core/lesson-repair.js';
 import { esc, speakBtn, shuffle, normalize, plural } from '../core/ui.js';
-import { speak } from '../core/speech.js';
+import { speak, speakSlow } from '../core/speech.js';
 import { scoreAttempt, VERDICT } from '../core/compare.js';
 import { extensionLessonLinks } from '../core/extensions.js';
 import { teacherLessonFor } from '../core/teacher-progress.js';
 
 /**
- * Экран урока: теория → упражнения → результат.
+ * Экран урока: теория → упражнения → результат → работа над ошибками.
  * Состояние держим в модуле — урок проходится целиком за один заход.
+ * Как устроен разбор ошибок и почему он не меняет оценку — в core/lesson-repair.js.
  */
 let s = null;
 
@@ -29,15 +32,18 @@ export function startLesson(lessonId) {
     theoryIdx: 0,
     vocabIdx: 0,
     theoryCheckShown: false,
+    mode: 'lesson', // lesson — оценка по первым попыткам; repair — разбор ошибок без оценки
     exercises: lesson.exercises,
     idx: 0,
-    correct: 0,
-    mistakes: [],
+    correct: 0, // верно с первой попытки
+    mistakes: [], // исходные упражнения, где первая попытка была неверной
     completionXp: 0,
-    answered: false,
+    tries: 0, // неудачных попыток на текущем задании: после первой — подсказка
+    answered: false, // задание закрыто: ответ верный, исчерпаны попытки или ответ показан
     wasRight: false,
-    verdict: null, // exact | close | wrong — только для перевода
+    verdict: null, // exact | close | wrong — только для свободного ввода
     picked: null,
+    eliminated: [], // варианты, уже отвергнутые в этом задании
     chosen: [], // индексы выбранных слов в «собери предложение»
     typed: '',
     // Порядок вариантов перемешиваем при каждом входе в урок и держим
@@ -182,133 +188,145 @@ function shuffledExercises(exercises) {
  * урока — а по этой оценке разбор прогресса потом советует, к чему
  * вернуться, и советовал бы неверно.
  */
-function feedbackBlock(correctText, exercise) {
-  if (s.verdict === VERDICT.CLOSE) {
-    return `<div class="feedback ok" style="border-color:var(--amber);background:var(--amber-soft)">
+function feedbackBlock(ex) {
+  const correct = correctAnswer(ex);
+  const note = answerExplanation(ex);
+  // В уроке ошибка не пропадает: она вернётся в разборе другим заданием
+  const comesBack = s.mode === 'lesson'
+    ? '<div class="lesson-answer-note">Это задание вернётся в работе над ошибками — уже в другой форме.</div>'
+    : '';
+
+  if (s.wasRight && s.tries === 0) {
+    if (s.verdict === VERDICT.CLOSE) {
+      return `<div class="feedback ok" style="border-color:var(--amber);background:var(--amber-soft)">
         <strong>Почти — опечатка.</strong>
-        Правильно пишется <strong>${esc(correctText)}</strong>.
+        Правильно пишется <strong>${esc(correct)}</strong>.
       </div>`;
+    }
+    return `<div class="feedback ok"><strong>Верно! 🎉</strong>${note}</div>`;
   }
-  return `<div class="feedback ${s.wasRight ? 'ok' : 'no'}">
-      <strong>${s.wasRight ? 'Верно! 🎉' : 'Не совсем.'}</strong>
-      ${s.wasRight ? '' : ` Правильный ответ: <strong>${esc(correctText)}</strong>`}
-      <div class="lesson-answer-note">${answerExplanation(exercise, correctText)}</div>
+  if (s.wasRight) {
+    const spelling = s.verdict === VERDICT.CLOSE ? ` Правильно пишется <strong>${esc(correct)}</strong>.` : '';
+    return `<div class="feedback ok"><strong>Верно со второй попытки.</strong>${spelling}${note}${comesBack}</div>`;
+  }
+  return `<div class="feedback no">
+      <strong>Не совсем.</strong> Правильный ответ: <strong>${esc(correct)}</strong>
+      ${note}${comesBack}
     </div>`;
 }
 
-function answerExplanation(exercise, correctText) {
-  if (exercise.type === 'listen') return `В записи прозвучало: <strong>${esc(correctText)}</strong>. Прослушай ещё раз и повтори вслух.`;
-  if (exercise.type === 'order') return `Правильный порядок слов: <strong>${esc(correctText)}</strong>.`;
-  if (exercise.type === 'translate') return `Используй эту модель как готовую опору: <strong>${esc(correctText)}</strong>.`;
-  return `Связка для запоминания: <strong>${esc(exercise.prompt)}</strong> → <strong>${esc(correctText)}</strong>.`;
+/**
+ * Объяснение к ответу. Своё объяснение у упражнения (поле explain) важнее всего.
+ * Без него — только то, что добавляет смысла: повторять в заметке
+ * уже показанный правильный ответ бесполезно.
+ */
+function answerExplanation(ex) {
+  const source = ex.source || ex;
+  const own = ex.explain || source.explain;
+  if (own) return `<div class="lesson-answer-note">${esc(own)}</div>`;
+  if (ex.type === 'listen' || ex.type === 'dictation') {
+    return `<div class="lesson-answer-note">Прослушай ещё раз и повтори вслух. ${speakBtn(correctAnswer(ex))}</div>`;
+  }
+  return '';
 }
 
-function renderExercise() {
-  const { lesson, exercises, idx, answered, picked } = s;
-  const ex = exercises[idx];
-
-  const dots = exercises
-    .map((_, i) => {
-      const cls = i < idx ? 'done' : i === idx ? 'current' : '';
-      return `<div class="ex-dot ${cls}"></div>`;
+function renderOptions(options, correct) {
+  return options
+    .map((o) => {
+      const eliminated = s.eliminated.includes(o);
+      let cls = '';
+      if (s.answered && o === correct) cls = ' correct';
+      else if (eliminated || (s.answered && o === s.picked)) cls = ' wrong';
+      return `<button class="option${cls}" data-answer="${esc(o)}" ${s.answered || eliminated ? 'disabled' : ''}>${esc(o)}</button>`;
     })
     .join('');
+}
 
-  let body = '';
+function listenButtons(text) {
+  return `<div class="mb-4">
+      <button class="btn btn-lg" data-speak="${esc(text)}">🔊 Прослушать</button>
+      <button class="btn btn-ghost" data-speak-slow="${esc(text)}">🐢 Медленно</button>
+    </div>`;
+}
+
+function typedInput(placeholder) {
+  return `<input class="text-input" data-typed placeholder="${placeholder}"
+             value="${esc(s.typed)}" ${s.answered ? 'disabled' : ''} autocomplete="off" autocapitalize="off" spellcheck="false" lang="en" />`;
+}
+
+function exerciseBody(ex) {
+  const { idx, answered } = s;
+  const correct = correctAnswer(ex);
 
   if (ex.type === 'choice') {
-    body = `
-      <div class="ex-prompt">${esc(ex.prompt)}</div>
-      ${s.shuffled[idx]
-        .map((o) => {
-          let cls = '';
-          if (answered) {
-            if (o === ex.answer) cls = ' correct';
-            else if (o === picked) cls = ' wrong';
-          }
-          return `<button class="option${cls}" data-answer="${esc(o)}" ${answered ? 'disabled' : ''}>${esc(o)}</button>`;
-        })
-        .join('')}`;
+    return `<div class="ex-prompt">${esc(ex.prompt)}</div>${renderOptions(s.shuffled[idx], correct)}`;
   }
-
   if (ex.type === 'listen') {
-    body = `
-      <div class="ex-prompt">Прослушай и выбери слово</div>
-      <div class="mb-4">
-        <button class="btn btn-lg" data-speak="${esc(ex.word)}">🔊 Прослушать</button>
-        <button class="btn btn-ghost" data-speak-slow="${esc(ex.word)}">🐢 Медленно</button>
-      </div>
-      ${s.shuffled[idx]
-        .map((o) => {
-          let cls = '';
-          if (answered) {
-            if (o === ex.word) cls = ' correct';
-            else if (o === picked) cls = ' wrong';
-          }
-          return `<button class="option${cls}" data-answer="${esc(o)}" ${answered ? 'disabled' : ''}>${esc(o)}</button>`;
-        })
-        .join('')}`;
+    return `<div class="ex-prompt">Прослушай и выбери слово</div>${listenButtons(ex.word)}${renderOptions(s.shuffled[idx], correct)}`;
   }
-
   if (ex.type === 'order') {
     // chosen хранит индексы банка, а не слова — иначе повторяющиеся
     // слова в предложении убирали бы друг друга.
     const bank = s.shuffled[idx];
     const used = s.chosen;
-    body = `
+    return `
       <div class="ex-prompt">${esc(ex.prompt)}</div>
       <div class="answer-zone">
         ${used
-          .map(
-            (bankIdx, pos) =>
-              `<button class="chip" data-unchoose="${pos}" ${answered ? 'disabled' : ''}>${esc(bank[bankIdx])}</button>`,
-          )
+          .map((bankIdx, pos) => `<button class="chip" data-unchoose="${pos}" ${answered ? 'disabled' : ''}>${esc(bank[bankIdx])}</button>`)
           .join('') || '<span class="faint">Нажимай на слова ниже…</span>'}
       </div>
       <div class="word-bank">
         ${bank
-          .map((w, i) =>
-            used.includes(i)
-              ? ''
-              : `<button class="chip" data-choose="${i}" ${answered ? 'disabled' : ''}>${esc(w)}</button>`,
-          )
+          .map((w, i) => (used.includes(i) ? '' : `<button class="chip" data-choose="${i}" ${answered ? 'disabled' : ''}>${esc(w)}</button>`))
           .join('')}
-      </div>
-      ${
-        !answered
-          ? `<button class="btn btn-primary" data-lesson-action="check" ${used.length ? '' : 'disabled'}>Проверить</button>`
-          : ''
-      }`;
+      </div>`;
   }
-
-  if (ex.type === 'translate') {
-    body = `
-      <div class="ex-prompt">${esc(ex.prompt)}</div>
-      <input class="text-input" data-typed placeholder="Напиши по-английски…"
-             value="${esc(s.typed)}" ${answered ? 'disabled' : ''} autocomplete="off" />
-      ${
-        !answered
-          ? '<button class="btn btn-primary mt-4" data-lesson-action="check">Проверить</button>'
-          : ''
-      }`;
+  if (ex.type === 'dictation') {
+    return `<div class="ex-prompt">Прослушай и напиши, что услышал</div>${listenButtons(ex.word)}${typedInput('Напиши по-английски…')}`;
   }
+  // translate и type: свободный ввод
+  return `<div class="ex-prompt">${esc(ex.prompt)}</div>${typedInput(ex.type === 'type' ? 'Напиши ответ по-английски…' : 'Напиши по-английски…')}`;
+}
 
-  const correctText =
-    ex.type === 'listen' ? ex.word : ex.type === 'choice' ? ex.answer : ex.answer;
+/** Кнопки под заданием до окончательного ответа. */
+function exerciseActions(ex) {
+  if (s.answered) return '';
+  const check = isChoiceLike(ex)
+    ? ''
+    : `<button class="btn btn-primary" data-lesson-action="check" ${ex.type === 'order' && !s.chosen.length ? 'disabled' : ''}>Проверить</button>`;
+  // «Показать ответ» — только после первой попытки: сначала надо попробовать
+  const reveal = s.tries > 0 ? '<button class="btn btn-ghost" data-lesson-action="reveal">Показать ответ</button>' : '';
+  return check || reveal ? `<div class="lesson-ex-actions">${check}${reveal}</div>` : '';
+}
 
+function renderExercise() {
+  const { lesson, exercises, idx, answered } = s;
+  const ex = exercises[idx];
+
+  const dots = exercises
+    .map((_, i) => `<div class="ex-dot ${i < idx ? 'done' : i === idx ? 'current' : ''}"></div>`)
+    .join('');
+
+  const retry = !answered && s.tries > 0
+    ? `<div class="feedback retry" role="status"><strong>Не совсем — попробуй ещё раз.</strong> ${esc(retryHint(ex))}</div>`
+    : '';
+
+  const kicker = s.mode === 'repair' ? 'РАБОТА НАД ОШИБКАМИ' : 'ПРАКТИКА';
   return `
     ${renderLessonHeader('exercises')}
     <main class="lesson-practice-shell">
-      <div class="row-between"><div><div class="dashboard-kicker">ПРАКТИКА · ${idx + 1} ИЗ ${exercises.length}</div><h2>${esc(lesson.title)}</h2></div><strong class="lesson-live-score">${s.correct} верно</strong></div>
+      <div class="row-between"><div><div class="dashboard-kicker">${kicker} · ${idx + 1} ИЗ ${exercises.length}</div><h2>${esc(lesson.title)}</h2></div><strong class="lesson-live-score">${s.correct} верно</strong></div>
       <div class="ex-progress mt-2">${dots}</div>
       <div class="exercise">
-      ${body}
-
+      ${exerciseBody(ex)}
+      ${retry}
+      ${exerciseActions(ex)}
       ${
         answered
-          ? `${feedbackBlock(correctText, ex)}
+          ? `${feedbackBlock(ex)}
             <button class="btn btn-primary btn-lg mt-4" data-lesson-action="next">
-              ${idx + 1 < exercises.length ? 'Дальше →' : 'Завершить урок'}
+              ${idx + 1 < exercises.length ? 'Дальше →' : s.mode === 'repair' ? 'Завершить разбор' : 'Завершить урок'}
             </button>`
           : ''
       }
@@ -317,25 +335,45 @@ function renderExercise() {
   `;
 }
 
-function renderDone() {
-  const { lesson, exercises, correct } = s;
+/* ---------- Итог ---------- */
+
+function nextStepButton(primary) {
+  const next = nextCurriculumStep(loadState());
+  if (!next) return '';
+  const label = next.type === 'practice'
+    ? 'Практика урока'
+    : next.type === 'exam'
+      ? 'Экзамен'
+      : next.type === 'milestone'
+        ? `Проверка уровня ${esc(next.level.code)}`
+        : 'Следующий урок';
+  return `<button class="btn${primary ? ' btn-primary' : ''} btn-lg" data-nav="${esc(next.route)}">${label} →</button>`;
+}
+
+function renderLessonDone() {
+  const { lesson, exercises, correct, mistakes } = s;
   const total = exercises.length;
   const pct = Math.round((correct / total) * 100);
   const mastered = pct >= LESSON_MASTERY_PERCENT;
   const completed = pct >= LESSON_COMPLETE_PERCENT;
+  // Следующий урок открывает лучшая попытка, а не только эта
+  const unlocked = isLessonMastered(loadState().lessons[lesson.id]);
   const words = lesson.vocab.length;
-  const next = nextCurriculumStep(loadState());
+  const repairBtn = (primary) => (mistakes.length
+    ? `<button class="btn${primary ? ' btn-primary' : ''} btn-lg" data-lesson-action="repair-mistakes">Работа над ошибками · ${mistakes.length}</button>`
+    : '');
+
   return `
     ${renderLessonHeader('done')}
     <div class="lesson-complete">
       <div class="lesson-complete__mark">${mastered ? '🎉' : completed ? '↻' : '!'}</div>
       <div class="dashboard-kicker">${mastered ? 'УРОК ОСВОЕН' : completed ? 'ПРАКТИКА ЗАВЕРШЕНА' : 'ПОПЫТКА ЗАВЕРШЕНА'}</div>
       <h1>${mastered ? 'Материал усвоен' : completed ? `Закрепи результат до ${LESSON_MASTERY_PERCENT}%` : 'Сначала повтори объяснение'}</h1>
-      <p class="subtitle">${correct} из ${total} верно · ${pct}% результата</p>
+      <p class="subtitle">${correct} из ${total} с первой попытки · ${pct}% результата</p>
       <div class="lesson-complete__stats">
-        <div><strong>+${s.completionXp}</strong><span>бонус за освоение</span></div>
-        <div><strong>${correct}/${total}</strong><span>правильных ответов</span></div>
-        <div><strong>${s.mistakes.length}</strong><span>нужно повторить</span></div>
+        <div><strong>${correct}/${total}</strong><span>с первой попытки</span></div>
+        <div><strong>${mistakes.length}</strong><span>в работу над ошибками</span></div>
+        ${s.completionXp ? `<div><strong>+${s.completionXp}</strong><span>бонус за освоение</span></div>` : ''}
       </div>
       ${
         words
@@ -343,11 +381,17 @@ function renderDone() {
              теперь они в очереди повторений.</p>`
           : ''
       }
-      ${!mastered && s.mistakes.length
-        ? `<div class="callout warn"><span class="callout-label">Следующий урок пока закрыт</span>${completed ? 'Повтори только ошибки и подними результат до 80%.' : 'Вернись к теории или повтори ошибки. Для освоения нужно 80%.'}</div>`
-        : '<div class="callout tip"><span class="callout-label">Освоено</span>Следующий урок открыт. Новые слова уже добавлены в повторение.</div>'}
+      ${unlocked
+        ? '<div class="callout tip"><span class="callout-label">Освоено</span>Следующий урок открыт. Новые слова уже добавлены в повторение.</div>'
+        : `<div class="callout warn"><span class="callout-label">Следующий урок пока закрыт</span>${completed
+          ? `Разбери ошибки, а потом пройди практику заново: засчитываются только ответы с первой попытки, нужно ${LESSON_MASTERY_PERCENT}%.`
+          : `Вернись к теории, затем пройди практику заново. Для освоения нужно ${LESSON_MASTERY_PERCENT}% с первой попытки.`}</div>`}
       <div class="row lesson-complete__actions" style="justify-content:center">
-        ${!mastered && s.mistakes.length ? '<button class="btn btn-primary btn-lg" data-lesson-action="retry-mistakes">Повторить ошибки</button>' : next ? `<button class="btn btn-primary btn-lg" data-nav="${esc(next.route)}">${next.type === 'practice' ? 'Практика урока' : next.type === 'exam' ? 'Экзамен' : next.type === 'milestone' ? `Проверка уровня ${esc(next.level.code)}` : 'Следующий урок'} →</button>` : ''}
+        ${unlocked
+          ? `${nextStepButton(true)}${repairBtn(false)}`
+          : completed
+            ? `${repairBtn(true)}<button class="btn btn-lg${mistakes.length ? '' : ' btn-primary'}" data-lesson-action="retake">Пройти практику заново</button>`
+            : `<button class="btn btn-primary btn-lg" data-lesson-action="restart">Повторить теорию</button>${repairBtn(false)}`}
         <button class="btn btn-lg" data-nav="review">Повторить слова</button>
         <button class="btn btn-lg" data-nav="roadmap">К списку уроков</button>
       </div>
@@ -355,45 +399,129 @@ function renderDone() {
     ${renderTeacherLinks()}`;
 }
 
+function renderRepairDone() {
+  const { lesson, exercises, correct, mistakes } = s;
+  const total = exercises.length;
+  const record = loadState().lessons[lesson.id];
+  const unlocked = isLessonMastered(record);
+  const allFixed = correct === total;
+  return `
+    ${renderLessonHeader('done')}
+    <div class="lesson-complete">
+      <div class="lesson-complete__mark">${allFixed ? '✓' : '↻'}</div>
+      <div class="dashboard-kicker">РАБОТА НАД ОШИБКАМИ</div>
+      <h1>${allFixed ? 'Ошибки исправлены' : 'Часть ошибок осталась'}</h1>
+      <p class="subtitle">${correct} из ${total} — с первой попытки${exercises.every((task) => task.type !== task.source?.type) ? ', в новой форме' : ''}</p>
+      ${unlocked
+        ? '<div class="callout tip"><span class="callout-label">Урок освоен</span>Разбор только закрепил материал. Следующий урок открыт.</div>'
+        : `<div class="callout warn"><span class="callout-label">Оценка урока не изменилась</span>Она считается по первым попыткам в самой практике: сейчас ${lessonScore(record)}%, нужно ${LESSON_MASTERY_PERCENT}%. Пройди практику заново — лучше не сразу, а через несколько часов.</div>`}
+      <div class="row lesson-complete__actions" style="justify-content:center">
+        ${mistakes.length ? `<button class="btn btn-primary btn-lg" data-lesson-action="repair-mistakes">Ещё раз разобрать · ${mistakes.length}</button>` : ''}
+        ${unlocked ? nextStepButton(!mistakes.length) : `<button class="btn btn-lg${mistakes.length ? '' : ' btn-primary'}" data-lesson-action="retake">Пройти практику заново</button>`}
+        <button class="btn btn-lg" data-nav="roadmap">К списку уроков</button>
+      </div>
+    </div>`;
+}
+
 export function renderLesson() {
   if (!s) return '<div class="empty">Урок не найден</div>';
   if (s.phase === 'theory') return renderTheory();
   if (s.phase === 'vocab') return renderVocabulary();
-  if (s.phase === 'done') return renderDone();
+  if (s.phase === 'done') return s.mode === 'repair' ? renderRepairDone() : renderLessonDone();
   return renderExercise();
 }
 
 /* ---------- Обработка действий ---------- */
 
-function checkAnswer(value) {
-  const ex = s.exercises[s.idx];
-  let right = false;
-
-  if (ex.type === 'choice') right = value === ex.answer;
-  else if (ex.type === 'listen') right = value === ex.word;
-  else if (ex.type === 'order') {
+function evaluate(ex, value) {
+  if (ex.type === 'choice') return { right: value === ex.answer, verdict: null };
+  if (ex.type === 'listen') return { right: value === ex.word, verdict: null };
+  if (ex.type === 'order') {
     const sentence = s.chosen.map((i) => s.shuffled[s.idx][i]).join(' ');
-    right = normalize(sentence) === normalize(ex.answer);
-  } else if (ex.type === 'translate') {
-    // Единственное упражнение со свободным вводом — значит единственное,
-    // где возможна опечатка. В остальных слова берутся из готовых вариантов,
-    // и «почти» там означало бы неверный выбор, а не промах пальцем.
-    s.verdict = scoreAttempt(ex.answer, [s.typed]).verdict;
-    right = s.verdict !== VERDICT.WRONG;
+    return { right: normalize(sentence) === normalize(ex.answer), verdict: null };
   }
+  // Только при свободном вводе возможна опечатка. В остальных заданиях слова
+  // берутся из готовых вариантов, и «почти» там означало бы неверный выбор,
+  // а не промах пальцем.
+  const verdict = scoreAttempt(correctAnswer(ex), [s.typed]).verdict;
+  return { right: verdict !== VERDICT.WRONG, verdict };
+}
 
+/** Ошибка первой попытки уходит в разбор — исходным упражнением урока. */
+function rememberMistake(ex) {
+  const source = ex.source || ex;
+  if (!s.mistakes.includes(source)) s.mistakes.push(source);
+}
+
+function settle(ex, right) {
   s.answered = true;
   s.wasRight = right;
-  s.picked = value;
-  if (right) s.correct += 1;
-  else if (!s.mistakes.includes(ex)) s.mistakes.push(ex);
-
-  // Опечатка — между верным и неверным: смысл ты знаешь, написание пока нет
-  addXp(s.verdict === VERDICT.CLOSE ? 7 : right ? 10 : 3);
-  touchStudyDay();
-
   // Озвучиваем правильный вариант — связка «звук ↔ смысл» закрепляется лучше.
-  if (ex.type === 'listen') speak(ex.word);
+  if (ex.type === 'listen' || ex.type === 'dictation') speak(correctAnswer(ex));
+}
+
+/**
+ * Первая попытка решает оценку, вторая — только исход задания.
+ * Очки: в уроке 10 за верный ответ, 7 за опечатку, 3 за попытку;
+ * в разборе ошибок меньше, но и без вычетов — разбор не наказывают.
+ */
+function checkAnswer(value) {
+  const ex = s.exercises[s.idx];
+  if (isChoiceLike(ex) && s.eliminated.includes(value)) return false;
+
+  const { right, verdict } = evaluate(ex, value);
+  s.verdict = verdict;
+  s.picked = value;
+  const repair = s.mode === 'repair';
+
+  if (s.tries === 0) {
+    if (right) {
+      s.correct += 1;
+      settle(ex, true);
+      addXp(repair ? 5 : verdict === VERDICT.CLOSE ? 7 : 10);
+    } else {
+      rememberMistake(ex);
+      s.tries = 1;
+      if (isChoiceLike(ex)) s.eliminated.push(value);
+      if (ex.type === 'order') s.chosen = [];
+      if (ex.type === 'listen' || ex.type === 'dictation') speakSlow(correctAnswer(ex));
+      if (!repair) addXp(3);
+    }
+  } else {
+    s.tries += 1;
+    settle(ex, right);
+    if (right) addXp(2);
+  }
+
+  touchStudyDay();
+  return true;
+}
+
+function startRound(mode, exercises) {
+  s.mode = mode;
+  s.exercises = exercises;
+  s.shuffled = shuffledExercises(exercises);
+  s.mistakes = [];
+  s.correct = 0;
+  s.completionXp = 0;
+  resetExercise();
+  s.phase = 'exercises';
+}
+
+function finishRound() {
+  s.phase = 'done';
+  // Разбор ошибок оценку урока не трогает: она — по первым попыткам в практике
+  if (s.mode === 'repair') return;
+
+  const score = Math.round((s.correct / s.exercises.length) * 100);
+  let firstMastery = false;
+  update((st) => {
+    const previous = st.lessons[s.lesson.id];
+    firstMastery = score >= LESSON_MASTERY_PERCENT && !isLessonMastered(previous);
+    st.lessons[s.lesson.id] = lessonAttempt(previous, score);
+  });
+  s.completionXp = firstMastery ? 25 : 0;
+  if (firstMastery) addXp(25);
 }
 
 /** Возвращает true, если действие обработано и нужен ре-рендер. */
@@ -432,42 +560,48 @@ export function handleLessonAction(action, el) {
       s.phase = 'exercises';
       return true;
 
-    case 'retry-mistakes':
+    case 'repair-mistakes':
       if (!s.mistakes.length) return false;
-      s.exercises = [...s.mistakes];
-      s.shuffled = shuffledExercises(s.exercises);
-      s.mistakes = [];
-      s.correct = 0;
-      resetExercise();
-      s.phase = 'exercises';
+      startRound('repair', s.mistakes.map(repairTask));
+      return true;
+
+    case 'retake':
+      // Новый порядок вариантов: ответ должен узнаваться по смыслу, а не по месту
+      startRound('lesson', s.lesson.exercises);
+      return true;
+
+    case 'restart':
+      startLesson(s.lesson.id);
       return true;
 
     case 'exit':
       exitLesson();
       return 'roadmap';
 
-    case 'check':
-      checkAnswer(null);
-      return true;
+    case 'check': {
+      const ex = s.exercises[s.idx];
+      if (s.phase !== 'exercises' || s.answered || isChoiceLike(ex)) return false;
+      return checkAnswer(null);
+    }
 
-    case 'next': {
+    case 'reveal': {
+      if (s.phase !== 'exercises' || s.answered) return false;
+      const ex = s.exercises[s.idx];
+      if (s.tries === 0) rememberMistake(ex);
+      s.verdict = null;
+      settle(ex, false);
+      return true;
+    }
+
+    case 'next':
+      if (s.phase !== 'exercises' || !s.answered) return false;
       if (s.idx + 1 < s.exercises.length) {
         s.idx += 1;
         resetExercise(false);
       } else {
-        const score = Math.round((s.correct / s.exercises.length) * 100);
-        let firstMastery = false;
-        update((st) => {
-          const previous = st.lessons[s.lesson.id];
-          firstMastery = score >= LESSON_MASTERY_PERCENT && !isLessonMastered(previous);
-          st.lessons[s.lesson.id] = lessonAttempt(previous, score);
-        });
-        s.completionXp = firstMastery ? 25 : 0;
-        if (firstMastery) addXp(25);
-        s.phase = 'done';
+        finishRound();
       }
       return true;
-    }
   }
   return false;
 }
@@ -476,16 +610,18 @@ function resetExercise(resetIndex = true) {
   if (resetIndex) s.idx = 0;
   s.answered = false;
   s.wasRight = false;
+  s.tries = 0;
   s.verdict = null;
   s.picked = null;
+  s.eliminated = [];
   s.chosen = [];
   s.typed = '';
 }
 
 export function handleAnswerClick(value) {
-  if (!s || s.answered) return false;
-  checkAnswer(value);
-  return true;
+  if (!s || s.phase !== 'exercises' || s.answered) return false;
+  if (!isChoiceLike(s.exercises[s.idx])) return false;
+  return checkAnswer(value);
 }
 
 export function handleChoose(bankIndex) {

@@ -149,7 +149,21 @@ test('повреждённые вложенные данные бэкапа не
     () => importState(JSON.stringify({ history: { '2026-08-22': 'пять' } })),
     /invalid-backup-history/,
   );
-  assert.equal(loadState().xp, 42, 'состояние остаётся прежним после обеих ошибок');
+  assert.throws(
+    () => importState(JSON.stringify({ reviewLog: [['w', 'вчера', 4, 1]] })),
+    /invalid-backup-reviewLog/,
+  );
+  assert.equal(loadState().xp, 42, 'состояние остаётся прежним после всех ошибок');
+});
+
+test('журнал повторений входит в бэкап и восстанавливается', () => {
+  resetState();
+  update((s) => { s.reviewLog = [['w', 1765620000, 4, 6]]; });
+  const backup = exportState();
+  resetState();
+  assert.deepEqual(loadState().reviewLog, [], 'на чистом устройстве журнал пуст');
+  importState(backup);
+  assert.deepEqual(loadState().reviewLog, [['w', 1765620000, 4, 6]]);
 });
 
 test('результаты B2-тренажёров проходят backup и проверку структуры', () => {

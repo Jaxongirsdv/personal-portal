@@ -321,3 +321,10 @@ test('счётчик выученных слов считает по грани�
   });
   assert.equal(masteredCount(state), 2);
 });
+
+test('журналы повторений с двух устройств объединяются', () => {
+  const phone = baseState({ reviewLog: [['hello', 100, 4, 1]] });
+  const laptop = baseState({ reviewLog: [['hello', 100, 4, 1], ['world', 50, 0, 0]] });
+  const merged = mergeState(phone, laptop, TODAY);
+  assert.deepEqual(merged.reviewLog, [['world', 50, 0, 0], ['hello', 100, 4, 1]], 'общая запись — один раз, порядок — по времени');
+});
