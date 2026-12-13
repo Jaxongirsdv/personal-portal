@@ -22,6 +22,7 @@ const Lesson = await import('../src/views/lesson.js');
 const { repairTask, letterHint, correctAnswer } = await import('../src/core/lesson-repair.js');
 const { explanationFor, whyWrong } = await import('../src/data/explanations.js');
 const { esc } = await import('../src/core/ui.js');
+const { practiceTask } = await import('../src/core/lesson-production.js');
 
 const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -30,6 +31,9 @@ const LESSON = allLessons().find((l) =>
   l.exercises.some((e) => e.type === 'translate' && e.answer.length >= 8),
 );
 assert.ok(LESSON, 'нужен урок с длинным переводом, иначе опечатку не отличить от другого слова');
+
+/** Задания в том виде, в каком их даёт урок: часть выбора — на воспроизведение. */
+const TASKS = LESSON.exercises.map(practiceTask);
 
 const TRANSLATE_IDX = LESSON.exercises.findIndex(
   (e) => e.type === 'translate' && e.answer.length >= 8,
@@ -73,10 +77,10 @@ function upToTranslate() {
   Lesson.startLesson(LESSON.id);
   Lesson.handleLessonAction('to-exercises');
   for (let i = 0; i < TRANSLATE_IDX; i++) {
-    answerCorrectly(LESSON.exercises[i]);
+    answerCorrectly(TASKS[i]);
     Lesson.handleLessonAction('next');
   }
-  return LESSON.exercises[TRANSLATE_IDX];
+  return TASKS[TRANSLATE_IDX];
 }
 
 const xp = () => loadState().xp;
@@ -158,7 +162,7 @@ test('опечатки не занижают оценку урока', () => {
   Lesson.startLesson(LESSON.id);
   Lesson.handleLessonAction('to-exercises');
 
-  for (const ex of LESSON.exercises) {
+  for (const ex of TASKS) {
     if (ex.type === 'translate') {
       Lesson.syncTyped(ex.answer.slice(0, -1)); // всюду промахиваемся на букву
       Lesson.handleLessonAction('check');
@@ -181,7 +185,7 @@ test('в «собери предложение» опечаток не быва�
   Lesson.startLesson(LESSON.id);
   Lesson.handleLessonAction('to-exercises');
   for (let i = 0; i < orderIdx; i++) {
-    answerCorrectly(LESSON.exercises[i]);
+    answerCorrectly(TASKS[i]);
     Lesson.handleLessonAction('next');
   }
 
@@ -215,7 +219,7 @@ function failWholeLesson() {
   resetState();
   Lesson.startLesson(LESSON.id);
   Lesson.handleLessonAction('to-exercises');
-  for (const ex of LESSON.exercises) {
+  for (const ex of TASKS) {
     failExercise(ex);
     Lesson.handleLessonAction('next');
   }
@@ -243,7 +247,7 @@ test('первая ошибка даёт подсказку и вторую по
 });
 
 test('отвергнутый вариант убирается, а правильный не подсвечивается', () => {
-  const lesson = allLessons().find((l) => l.exercises[0].type === 'choice');
+  const lesson = allLessons().find((l) => practiceTask(l.exercises[0]).type === 'choice');
   resetState();
   Lesson.startLesson(lesson.id);
   Lesson.handleLessonAction('to-exercises');
@@ -258,7 +262,7 @@ test('отвергнутый вариант убирается, а правил�
 });
 
 test('ошибка объяснена: чем плох вариант — в подсказке, правило — после ответа', () => {
-  const lesson = allLessons().find((l) => l.exercises[0].type === 'choice');
+  const lesson = allLessons().find((l) => practiceTask(l.exercises[0]).type === 'choice');
   resetState();
   Lesson.startLesson(lesson.id);
   Lesson.handleLessonAction('to-exercises');
@@ -277,7 +281,7 @@ test('ошибка объяснена: чем плох вариант — в п�
 });
 
 test('верный ответ с первой попытки не загромождён объяснением', () => {
-  const lesson = allLessons().find((l) => l.exercises[0].type === 'choice');
+  const lesson = allLessons().find((l) => practiceTask(l.exercises[0]).type === 'choice');
   resetState();
   Lesson.startLesson(lesson.id);
   Lesson.handleLessonAction('to-exercises');
@@ -290,7 +294,7 @@ test('вторая попытка не поднимает оценку урок�
   Lesson.startLesson(LESSON.id);
   Lesson.handleLessonAction('to-exercises');
 
-  const [first, ...rest] = LESSON.exercises;
+  const [first, ...rest] = TASKS;
   answerWrong(first);
   answerCorrectly(first); // исправился со второй попытки
   Lesson.handleLessonAction('next');
@@ -356,7 +360,7 @@ test('повторное прохождение не начисляет втор
   const complete = () => {
     Lesson.startLesson(LESSON.id);
     Lesson.handleLessonAction('to-exercises');
-    for (const ex of LESSON.exercises) {
+    for (const ex of TASKS) {
       answerCorrectly(ex);
       Lesson.handleLessonAction('next');
     }
@@ -390,7 +394,7 @@ test('урок курса ведёт к учителю на ту же тему �
 
     Lesson.handleLessonAction('to-exercises');
     assert.ok(!Lesson.renderLesson().includes('ЗАНЯТИЕ С УЧИТЕЛЕМ'), 'в упражнениях карточка не отвлекает');
-    for (const ex of pastSimple.exercises) {
+    for (const ex of pastSimple.exercises.map(practiceTask)) {
       answerCorrectly(ex);
       Lesson.handleLessonAction('next');
     }
@@ -398,4 +402,69 @@ test('урок курса ведёт к учителю на ту же тему �
   } finally {
     resetExtensions();
   }
+});
+
+/** Доводит урок до задания с этим исходным вопросом; возвращает задание урока. */
+function upToPrompt(prompt) {
+  const lesson = allLessons().find((l) => l.exercises.some((e) => e.prompt === prompt));
+  const tasks = lesson.exercises.map(practiceTask);
+  const at = lesson.exercises.findIndex((e) => e.prompt === prompt);
+  resetState();
+  Lesson.startLesson(lesson.id);
+  Lesson.handleLessonAction('to-exercises');
+  for (let i = 0; i < at; i++) {
+    answerCorrectly(tasks[i]);
+    Lesson.handleLessonAction('next');
+  }
+  return tasks[at];
+}
+
+/** Собирает фразу из банка слово за словом. */
+function build(sentence) {
+  const html = Lesson.renderLesson();
+  const bank = [...html.matchAll(/data-choose="(\d+)"[^>]*>([^<]+)</g)].map((m) => ({ index: m[1], word: m[2].trim() }));
+  const used = new Set();
+  for (const word of sentence.split(' ')) {
+    const chip = bank.find((b) => b.word === esc(word) && !used.has(b.index));
+    assert.ok(chip, `слова «${word}» нет в банке`);
+    used.add(chip.index);
+    Lesson.handleChoose(chip.index);
+  }
+  return Lesson.handleLessonAction('check');
+}
+
+test('форму слова набирают сами, и неверная форма — ошибка, а не опечатка', () => {
+  const task = upToPrompt('Прошедшее время от «study»');
+  assert.equal(task.type, 'type');
+  assert.ok(Lesson.renderLesson().includes('важна каждая буква'), 'ученик знает, что опечаток здесь не прощают');
+
+  Lesson.syncTyped('studyed');
+  Lesson.handleLessonAction('check');
+  const hint = Lesson.renderLesson();
+  assert.ok(hint.includes('попробуй ещё раз'), 'studyed на две буквы от ответа, но это ошибка');
+  assert.ok(hint.includes(esc(whyWrong(task, 'studyed'))), 'подсказка объясняет именно эту ошибку');
+
+  Lesson.syncTyped('studdied');
+  Lesson.handleLessonAction('check');
+  assert.ok(Lesson.renderLesson().includes('Не совсем'), 'в форме слова и промах буквой — неверная форма');
+});
+
+test('фразу собирают из блоков, ловушка из неверного варианта объяснена', () => {
+  const task = upToPrompt('Выбери верное: «Она умеет плавать»');
+  assert.equal(task.type, 'order');
+  assert.ok(Lesson.renderLesson().includes('cans'), 'слова неверных вариантов лежат в банке');
+
+  build('She can to swim');
+  const hint = Lesson.renderLesson();
+  assert.ok(hint.includes(esc(whyWrong(task, 'She can to swim'))));
+  assert.ok(!hint.includes('начинается со слова'), 'первое слово не подсказываем: в коротких фразах это ответ');
+
+  build('She can swim');
+  assert.ok(Lesson.renderLesson().includes('Верно со второй попытки'));
+});
+
+test('верная фраза в другой формулировке засчитывается', () => {
+  upToPrompt('Как сказать «Если не поторопишься, опоздаешь»?');
+  build('If you don’t hurry, you will be late');
+  assert.ok(Lesson.renderLesson().includes('Верно! 🎉'));
 });

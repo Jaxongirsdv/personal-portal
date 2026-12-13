@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 
 const { repairTask, letterHint, retryHint, correctAnswer } = await import('../src/core/lesson-repair.js');
 const { allLessons } = await import('../src/data/curriculum.js');
+const { choiceKind } = await import('../src/core/lesson-production.js');
 
 const ALL = allLessons().flatMap((l) => l.exercises);
 
@@ -54,7 +55,29 @@ test('каждое задание курса превращается в зад�
     if (task.type === 'order') assert.ok(task.words.length >= 3);
   }
   const changed = ALL.filter((ex) => repairTask(ex).type !== ex.type).length;
-  assert.ok(changed / ALL.length > 0.7, `форму меняет большинство заданий, а не ${changed} из ${ALL.length}`);
+  assert.ok(changed / ALL.length > 0.6, `форму меняет большинство заданий, а не ${changed} из ${ALL.length}`);
+});
+
+test('вопрос без вариантов не задаётся: «Что неверно?» в разборе остаётся выбором', () => {
+  // Раньше любой выбор с английским ответом становился вводом с тем же
+  // вопросом — и «Что неверно?» приходилось угадывать вслепую
+  for (const ex of ALL.filter((e) => e.type === 'choice')) {
+    const task = repairTask(ex);
+    if (choiceKind(ex) === 'choice') assert.equal(task.type, 'choice', ex.prompt);
+    else assert.equal(task.type, 'type', ex.prompt);
+  }
+  const judgement = ALL.find((e) => e.prompt === 'Что неверно?');
+  assert.equal(repairTask(judgement).type, 'choice');
+});
+
+test('фраза по смыслу в разборе пишется целиком, форма слова — без поблажек на опечатки', () => {
+  const phrase = ALL.find((e) => e.prompt === 'Выбери верное: «Она умеет плавать»');
+  const task = repairTask(phrase);
+  assert.equal(task.prompt, 'Напиши по-английски: «Она умеет плавать»');
+  assert.equal(task.answer, 'She can swim');
+
+  const form = ALL.find((e) => e.prompt === 'Прошедшее время от «study»');
+  assert.equal(repairTask(form).exact, true);
 });
 
 test('подсказка из первых букв не выдаёт короткие слова', () => {

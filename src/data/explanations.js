@@ -1,4 +1,5 @@
 import { allLessons } from './curriculum.js';
+import { normalize } from '../core/ui.js';
 import A1 from './explanations-a1.js';
 import A2 from './explanations-a2.js';
 import B1 from './explanations-b1.js';
@@ -48,7 +49,15 @@ export function explanationFor(exercise) {
   return index.get(exercise.source || exercise) || null;
 }
 
-/** Почему этот вариант неверен — или null, если объяснения нет. */
+/**
+ * Почему этот вариант неверен — или null, если объяснения нет.
+ * Набранный или собранный ответ сверяется без регистра и знаков:
+ * «i have lose my keys» — тот же неверный вариант, что и в списке.
+ */
 export function whyWrong(exercise, option) {
-  return explanationFor(exercise)?.why?.[option] || null;
+  const why = explanationFor(exercise)?.why;
+  if (!why || option == null) return null;
+  if (why[option]) return why[option];
+  const key = Object.keys(why).find((k) => normalize(k) === normalize(option));
+  return key ? why[key] : null;
 }

@@ -10,8 +10,9 @@ import {
   lessonScore,
 } from '../core/lesson-progress.js';
 import { correctAnswer, isChoiceLike, repairTask, retryHint } from '../core/lesson-repair.js';
+import { acceptedAnswers, matchesAnswer, practiceTask, wrongOptionFor } from '../core/lesson-production.js';
 import { explanationFor, whyWrong } from '../data/explanations.js';
-import { esc, speakBtn, shuffle, normalize, plural } from '../core/ui.js';
+import { esc, speakBtn, shuffle, plural } from '../core/ui.js';
 import { speak, speakSlow } from '../core/speech.js';
 import { scoreAttempt, VERDICT } from '../core/compare.js';
 import { extensionLessonLinks } from '../core/extensions.js';
@@ -34,7 +35,8 @@ export function startLesson(lessonId) {
     vocabIdx: 0,
     theoryCheckShown: false,
     mode: 'lesson', // lesson — оценка по первым попыткам; repair — разбор ошибок без оценки
-    exercises: lesson.exercises,
+    // Часть заданий с выбором урок задаёт на воспроизведение: см. core/lesson-production.js
+    exercises: lesson.exercises.map(practiceTask),
     idx: 0,
     correct: 0, // верно с первой попытки
     mistakes: [], // исходные упражнения, где первая попытка была неверной
@@ -43,15 +45,16 @@ export function startLesson(lessonId) {
     answered: false, // задание закрыто: ответ верный, исчерпаны попытки или ответ показан
     wasRight: false,
     verdict: null, // exact | close | wrong — только для свободного ввода
-    picked: null,
+    picked: null, // последний ответ: вариант, набранный текст или собранная фраза
+    attempts: [], // неверные ответы в этом задании, по порядку
     eliminated: [], // варианты, уже отвергнутые в этом задании
     chosen: [], // индексы выбранных слов в «собери предложение»
     typed: '',
-    // Порядок вариантов перемешиваем при каждом входе в урок и держим
-    // в состоянии сессии, а не на объекте урока: иначе при повторном
-    // прохождении ответ узнавался бы по позиции, а не по смыслу.
-    shuffled: shuffledExercises(lesson.exercises),
   };
+  // Порядок вариантов перемешиваем при каждом входе в урок и держим
+  // в состоянии сессии, а не на объекте урока: иначе при повторном
+  // прохождении ответ узнавался бы по позиции, а не по смыслу.
+  s.shuffled = shuffledExercises(s.exercises);
 }
 
 
@@ -192,9 +195,11 @@ function shuffledExercises(exercises) {
 function feedbackBlock(ex) {
   const correct = correctAnswer(ex);
   const note = answerExplanation(ex);
-  // В уроке ошибка не пропадает: она вернётся в разборе другим заданием
+  // В уроке ошибка не пропадает: она вернётся в разборе — обычно другим заданием.
+  // Форму слова и там пишут сами, поэтому «в другой форме» обещаем не всегда
+  const otherForm = repairTask(ex).type !== ex.type ? ' — уже в другой форме' : '';
   const comesBack = s.mode === 'lesson'
-    ? '<div class="lesson-answer-note">Это задание вернётся в работе над ошибками — уже в другой форме.</div>'
+    ? `<div class="lesson-answer-note">Это задание вернётся в работе над ошибками${otherForm}.</div>`
     : '';
 
   if (s.wasRight && s.tries === 0) {
@@ -225,9 +230,10 @@ function feedbackBlock(ex) {
 function answerExplanation(ex) {
   const info = explanationFor(ex);
   const notes = [];
-  if (!s.wasRight && isChoiceLike(ex) && s.picked !== s.eliminated[0]) {
-    const why = whyWrong(ex, s.picked);
-    if (why) notes.push(`«${esc(s.picked)}» — ${esc(why)}`);
+  if (!s.wasRight && s.attempts.length > 1) {
+    const last = s.attempts.at(-1);
+    const why = whyWrong(ex, last);
+    if (why && last !== s.attempts[0]) notes.push(`«${esc(last)}» — ${esc(why)}`);
   }
   if (info?.explain) notes.push(`<strong>Почему так:</strong> ${esc(info.explain)}`);
   if (ex.type === 'listen' || ex.type === 'dictation') {
@@ -237,12 +243,16 @@ function answerExplanation(ex) {
 }
 
 /**
- * Подсказка перед второй попыткой. В заданиях с вариантами — объяснение,
- * чем плох выбранный вариант: оно наводит на ответ, но его не называет.
+ * Подсказка перед второй попыткой. Если ответ совпал с одним из неверных
+ * вариантов — выбран, набран или собран, — объясняем, чем он плох: это
+ * наводит на ответ, но его не называет.
  */
 function hintText(ex) {
-  const why = isChoiceLike(ex) ? whyWrong(ex, s.eliminated.at(-1)) : null;
-  return why ? `«${s.eliminated.at(-1)}» — ${why} Выбери из оставшихся.` : retryHint(ex);
+  const last = s.attempts.at(-1);
+  const why = last ? whyWrong(ex, last) : null;
+  if (!why) return retryHint(ex);
+  // «Попробуй ещё раз» уже стоит в заголовке подсказки
+  return `«${last}» — ${why}${isChoiceLike(ex) ? ' Выбери из оставшихся.' : ''}`;
 }
 
 function renderOptions(options, correct) {
@@ -301,7 +311,10 @@ function exerciseBody(ex) {
     return `<div class="ex-prompt">Прослушай и напиши, что услышал</div>${listenButtons(ex.word)}${typedInput('Напиши по-английски…')}`;
   }
   // translate и type: свободный ввод
-  return `<div class="ex-prompt">${esc(ex.prompt)}</div>${typedInput(ex.type === 'type' ? 'Напиши ответ по-английски…' : 'Напиши по-английски…')}`;
+  const placeholder = ex.exact
+    ? 'Напиши форму — здесь важна каждая буква…'
+    : ex.type === 'type' ? 'Напиши ответ по-английски…' : 'Напиши по-английски…';
+  return `<div class="ex-prompt">${esc(ex.prompt)}</div>${typedInput(placeholder)}`;
 }
 
 /** Кнопки под заданием до окончательного ответа. */
@@ -426,7 +439,7 @@ function renderRepairDone() {
       <div class="lesson-complete__mark">${allFixed ? '✓' : '↻'}</div>
       <div class="dashboard-kicker">РАБОТА НАД ОШИБКАМИ</div>
       <h1>${allFixed ? 'Ошибки исправлены' : 'Часть ошибок осталась'}</h1>
-      <p class="subtitle">${correct} из ${total} — с первой попытки${exercises.every((task) => task.type !== task.source?.type) ? ', в новой форме' : ''}</p>
+      <p class="subtitle">${correct} из ${total} — с первой попытки${exercises.every((task) => task.type !== practiceTask(task.source || task).type) ? ', в новой форме' : ''}</p>
       ${unlocked
         ? '<div class="callout tip"><span class="callout-label">Урок освоен</span>Разбор только закрепил материал. Следующий урок открыт.</div>'
         : `<div class="callout warn"><span class="callout-label">Оценка урока не изменилась</span>Она считается по первым попыткам в самой практике: сейчас ${lessonScore(record)}%, нужно ${LESSON_MASTERY_PERCENT}%. Пройди практику заново — лучше не сразу, а через несколько часов.</div>`}
@@ -448,17 +461,28 @@ export function renderLesson() {
 
 /* ---------- Обработка действий ---------- */
 
-function evaluate(ex, value) {
-  if (ex.type === 'choice') return { right: value === ex.answer, verdict: null };
-  if (ex.type === 'listen') return { right: value === ex.word, verdict: null };
-  if (ex.type === 'order') {
-    const sentence = s.chosen.map((i) => s.shuffled[s.idx][i]).join(' ');
-    return { right: normalize(sentence) === normalize(ex.answer), verdict: null };
-  }
-  // Только при свободном вводе возможна опечатка. В остальных заданиях слова
-  // берутся из готовых вариантов, и «почти» там означало бы неверный выбор,
-  // а не промах пальцем.
-  const verdict = scoreAttempt(correctAnswer(ex), [s.typed]).verdict;
+/** Что ученик ответил: выбранный вариант, собранная фраза или набранный текст. */
+function attemptText(ex, value) {
+  if (isChoiceLike(ex)) return value;
+  if (ex.type === 'order') return s.chosen.map((i) => s.shuffled[s.idx][i]).join(' ');
+  return s.typed;
+}
+
+function evaluate(ex, attempt) {
+  if (isChoiceLike(ex)) return { right: attempt === correctAnswer(ex), verdict: null };
+  // В сборке слова берутся из банка: «почти» там означало бы неверный выбор
+  if (ex.type === 'order') return { right: matchesAnswer(ex, attempt), verdict: null };
+  if (matchesAnswer(ex, attempt)) return { right: true, verdict: VERDICT.EXACT };
+  // Набран один из неверных вариантов — это ошибка, а не промах пальцем:
+  // goed и childs отличаются от ответа на пару букв, но учат не тому
+  if (wrongOptionFor(ex, attempt)) return { right: false, verdict: VERDICT.WRONG };
+  // Форму слова пишут точно: правописание здесь и есть навык
+  if (ex.exact) return { right: false, verdict: VERDICT.WRONG };
+  // Только при свободном вводе возможна опечатка — сверяем со всеми верными ответами
+  const verdicts = acceptedAnswers(ex).map((answer) => scoreAttempt(answer, [attempt]).verdict);
+  const verdict = verdicts.includes(VERDICT.EXACT)
+    ? VERDICT.EXACT
+    : verdicts.includes(VERDICT.CLOSE) ? VERDICT.CLOSE : VERDICT.WRONG;
   return { right: verdict !== VERDICT.WRONG, verdict };
 }
 
@@ -484,9 +508,11 @@ function checkAnswer(value) {
   const ex = s.exercises[s.idx];
   if (isChoiceLike(ex) && s.eliminated.includes(value)) return false;
 
-  const { right, verdict } = evaluate(ex, value);
+  const attempt = attemptText(ex, value);
+  const { right, verdict } = evaluate(ex, attempt);
   s.verdict = verdict;
-  s.picked = value;
+  s.picked = attempt;
+  if (!right) s.attempts.push(attempt);
   const repair = s.mode === 'repair';
 
   if (s.tries === 0) {
@@ -582,7 +608,7 @@ export function handleLessonAction(action, el) {
 
     case 'retake':
       // Новый порядок вариантов: ответ должен узнаваться по смыслу, а не по месту
-      startRound('lesson', s.lesson.exercises);
+      startRound('lesson', s.lesson.exercises.map(practiceTask));
       return true;
 
     case 'restart':
@@ -628,6 +654,7 @@ function resetExercise(resetIndex = true) {
   s.tries = 0;
   s.verdict = null;
   s.picked = null;
+  s.attempts = [];
   s.eliminated = [];
   s.chosen = [];
   s.typed = '';
