@@ -19,10 +19,9 @@
  * Разбор ошибок её не меняет — ни вверх, ни вниз.
  */
 
-/** Ответ, который можно набрать на английской раскладке. */
-const TYPEABLE = /^[A-Za-z][A-Za-z' .,!?-]*$/;
-/** Длиннее — уже не «вспомнить ответ», а переписать предложение. */
-const MAX_TYPED = 40;
+import { typedChoiceTask } from './lesson-production.js';
+import { plural } from './ui.js';
+
 /** Сборка из одного-двух слов — не задание: порядок угадывается сразу. */
 const MIN_ORDER_WORDS = 3;
 
@@ -40,12 +39,11 @@ export function repairTask(exercise) {
   const source = exercise.source || exercise;
   switch (source.type) {
     case 'choice':
-      // Английский ответ можно вспомнить и написать самому. Русский или
-      // числовой остаётся выбором: другой порядок вариантов, но не другая форма
-      if (TYPEABLE.test(source.answer) && source.answer.length <= MAX_TYPED) {
-        return { type: 'type', prompt: source.prompt, answer: source.answer, source };
-      }
-      return { ...source, source };
+      // Английский ответ набирают сами — там, где задание определяет его
+      // однозначно (core/lesson-production.js). «Что неверно?» без вариантов
+      // не имеет смысла, а русский ответ набирать незачем: такие задания
+      // остаются выбором, с другим порядком вариантов
+      return typedChoiceTask(source) || { ...source, source };
     case 'order': {
       const ru = quotedRussian(source.prompt);
       return {
@@ -112,6 +110,11 @@ export function retryHint(exercise) {
   if (exercise.hint || source.hint) return exercise.hint || source.hint;
   if (exercise.type === 'choice') return 'Неверный вариант убран — выбери из оставшихся.';
   if (exercise.type === 'listen') return 'Послушай ещё раз, медленно. Неверный вариант убран.';
+  if (exercise.type === 'order' && exercise.decoys?.length) {
+    // Первое слово здесь выдало бы ответ: «at» из at / in / on — это и есть выбор
+    const count = String(exercise.answer).split(/\s+/).length;
+    return `В ответе ${plural(count, 'слово', 'слова', 'слов')}, остальные в банке — ловушки.`;
+  }
   if (exercise.type === 'order') {
     const first = String(exercise.answer).split(/\s+/)[0];
     return `Предложение начинается со слова «${first}».`;
