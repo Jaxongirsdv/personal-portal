@@ -11,6 +11,7 @@ import {
 } from '../core/lesson-progress.js';
 import { correctAnswer, isChoiceLike, repairTask, retryHint } from '../core/lesson-repair.js';
 import { acceptedAnswers, matchesAnswer, practiceTask, wrongOptionFor } from '../core/lesson-production.js';
+import { recallPlan } from '../core/theory-recall.js';
 import { explanationFor, whyWrong } from '../data/explanations.js';
 import { esc, speakBtn, shuffle, plural } from '../core/ui.js';
 import { speak, speakSlow } from '../core/speech.js';
@@ -34,6 +35,8 @@ export function startLesson(lessonId) {
     theoryIdx: 0,
     vocabIdx: 0,
     theoryCheckShown: false,
+    // Проверка памяти на шагах теории — по таблицам прошлых шагов, см. core/theory-recall.js
+    recall: recallPlan(lesson, shuffle),
     mode: 'lesson', // lesson — оценка по первым попыткам; repair — разбор ошибок без оценки
     // Часть заданий с выбором урок задаёт на воспроизведение: см. core/lesson-production.js
     exercises: lesson.exercises.map(practiceTask),
@@ -104,9 +107,7 @@ function renderTheoryBlock(b) {
 function renderTheory() {
   const { lesson, theoryIdx } = s;
   const block = lesson.theory[theoryIdx];
-  const checks = lesson.exercises.filter((exercise) => exercise.type === 'choice');
-  // Каждый вопрос — один раз: если шагов теории больше, чем вопросов, на последних шагах проверки нет
-  const check = checks[theoryIdx];
+  const check = s.recall[theoryIdx];
   const last = theoryIdx === lesson.theory.length - 1;
   return `
     ${renderLessonHeader('theory')}
@@ -117,7 +118,10 @@ function renderTheory() {
       ${check ? `<div class="lesson-recall">
         <div class="dashboard-kicker">БЫСТРАЯ ПРОВЕРКА ПАМЯТИ</div>
         <strong>${esc(check.prompt)}</strong>
-        ${s.theoryCheckShown ? `<div class="feedback ok">Ответ: <strong>${esc(check.answer)}</strong></div>` : '<button class="btn btn-ghost" data-lesson-action="reveal-check">Показать ответ</button>'}
+        ${s.theoryCheckShown
+          ? `<div class="feedback ok">Ответ: <strong>${esc(check.answer)}</strong>${check.extra.map((line) => `<div class="lesson-answer-note">${esc(line)}</div>`).join('')}</div>`
+          : `<span class="faint">Вспомни, не возвращаясь назад: это было в таблице на шаге ${check.fromStep + 1}.</span>
+             <button class="btn btn-ghost" data-lesson-action="reveal-check">Показать ответ</button>`}
       </div>` : ''}
       <div class="lesson-focus-actions">
         ${theoryIdx > 0 ? '<button class="btn" data-lesson-action="prev-theory">← Назад</button>' : '<span></span>'}
